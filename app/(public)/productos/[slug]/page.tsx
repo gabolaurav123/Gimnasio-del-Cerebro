@@ -5,12 +5,25 @@ import { getProduct, getSettings } from "../../../../db/repository";
 import { KIRIUS_CAP_SLUG } from "../../../../lib/product-routes";
 import { whatsappUrl } from "../../../../lib/whatsapp";
 import { hasOnlineCheckout } from "../../../../lib/checkout-availability";
+import { getSiteOrigin } from "../../../../lib/site-url";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = {
-  title: "BioShield by KIRYUS™ | Gimnasio del Cerebro",
-  description: "Conoce BioShield by KIRYUS™, su construcción por capas y el kit de la edición Founder antes de adquirirlo.",
-};
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  if (slug !== KIRIUS_CAP_SLUG) notFound();
+  const [product, origin] = await Promise.all([getProduct(slug), getSiteOrigin()]);
+  if (!product || product.status !== "PUBLISHED") notFound();
+  const title = "BioShield by KIRYUS™";
+  const description = "Conoce BioShield by KIRYUS™, su construcción por capas y el kit de la edición Founder antes de adquirirlo.";
+  const url = `${origin}/productos/${KIRIUS_CAP_SLUG}`;
+  const image = `${origin}/images/bioshield/hero-wellness.png`;
+  return {
+    title, description,
+    alternates: { canonical: url },
+    openGraph: { type: "website", title, description, url, images: [{ url: image, width: 1536, height: 1024, alt: "Persona usando BioShield by KIRYUS" }] },
+    twitter: { card: "summary_large_image", title, description, images: [image] },
+  };
+}
 
 export default async function CapProductPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;

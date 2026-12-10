@@ -1,9 +1,31 @@
 import { ArrowLeft, ArrowRight, CalendarDays, Download, Share2 } from "lucide-react";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getPost, getPosts, getSettings } from "../../../../db/repository";
 import { whatsappUrl } from "../../../../lib/whatsapp";
+import { getSiteOrigin } from "../../../../lib/site-url";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const [post, origin] = await Promise.all([getPost(slug), getSiteOrigin()]);
+  if (!post) notFound();
+  const url = `${origin}/blog/${encodeURIComponent(post.slug)}`;
+  const images = [{ url: new URL(post.image || "/og.png", origin).href, alt: post.image ? post.title : "Gimnasio del Cerebro" }];
+  return {
+    title: post.title,
+    description: post.excerpt,
+    alternates: { canonical: url },
+    authors: post.author ? [{ name: post.author }] : undefined,
+    openGraph: {
+      type: "article", title: post.title, description: post.excerpt, url, images,
+      publishedTime: post.publishedAt || undefined,
+      authors: post.author ? [post.author] : undefined,
+    },
+    twitter: { card: "summary_large_image", title: post.title, description: post.excerpt, images: images.map((item) => item.url) },
+  };
+}
 
 export default async function ArticlePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;

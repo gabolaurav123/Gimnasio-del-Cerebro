@@ -23,15 +23,19 @@ const excludedPrefixes = ["/login", "/checkout", "/pago", "/mi-cuenta", "/reto-n
 function shouldSuppress(config: NeurofitnessPublicConfig) {
   const key = `gdc:reto-popup:${config.campaignKey}`;
   if (config.frequency === "always") return false;
-  if (config.frequency === "session") return window.sessionStorage.getItem(key) === "dismissed";
-  const dismissedAt = Number(window.localStorage.getItem(key) || 0);
-  return dismissedAt > 0 && Date.now() - dismissedAt < 24 * 60 * 60 * 1000;
+  try {
+    if (config.frequency === "session") return window.sessionStorage.getItem(key) === "dismissed";
+    const dismissedAt = Number(window.localStorage.getItem(key) || 0);
+    return dismissedAt > 0 && Date.now() - dismissedAt < 24 * 60 * 60 * 1000;
+  } catch { return false; }
 }
 
 function rememberDismissal(config: NeurofitnessPublicConfig) {
   const key = `gdc:reto-popup:${config.campaignKey}`;
-  if (config.frequency === "session") window.sessionStorage.setItem(key, "dismissed");
-  if (config.frequency === "day") window.localStorage.setItem(key, String(Date.now()));
+  try {
+    if (config.frequency === "session") window.sessionStorage.setItem(key, "dismissed");
+    if (config.frequency === "day") window.localStorage.setItem(key, String(Date.now()));
+  } catch { /* The invitation remains dismissible when browser storage is unavailable. */ }
 }
 
 export function NeurofitnessPopup({ config }: { config: NeurofitnessPublicConfig }) {
@@ -101,7 +105,7 @@ export function NeurofitnessPopup({ config }: { config: NeurofitnessPublicConfig
           <span><Clock3 />60 segundos</span><span><BrainCircuit />4 desafíos</span><span><Trophy />Ranking en vivo</span>
         </div>
         <button className="neuro-popup__start" type="button" onClick={start}>{config.cta}<ArrowRight /></button>
-        <small>Al finalizar solicitaremos nombre y WhatsApp para mostrar y enviar el perfil. Experiencia lúdica; no constituye una evaluación médica ni neuropsicológica.</small>
+        <small>Para guardar tu resultado necesitarás una cuenta con correo y contraseña, tu nombre y WhatsApp. Si ya ingresaste, usarás tu cuenta actual. Experiencia lúdica; no constituye una evaluación médica ni neuropsicológica.</small>
       </div>
       <div className="neuro-popup__visual" aria-hidden="true">
         <div className="neuro-popup__halo" />

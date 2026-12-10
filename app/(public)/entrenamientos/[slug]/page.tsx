@@ -1,15 +1,33 @@
 import { ArrowLeft, ArrowRight, CheckCircle2, Download, MessageCircle, ShoppingBag } from "lucide-react";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getSettings, getTraining, getTrainings } from "../../../../db/repository";
 import { whatsappUrl } from "../../../../lib/whatsapp";
 import { hasOnlineCheckout } from "../../../../lib/checkout-availability";
+import { getSiteOrigin } from "../../../../lib/site-url";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const [training, origin] = await Promise.all([getTraining(slug), getSiteOrigin()]);
+  if (!training || training.status !== "PUBLISHED") notFound();
+  const url = `${origin}/entrenamientos/${encodeURIComponent(training.slug)}`;
+  const image = training.heroImage || training.logo || "/og.png";
+  const images = [{ url: new URL(image, origin).href, alt: training.name }];
+  return {
+    title: training.name,
+    description: training.shortDescription,
+    alternates: { canonical: url },
+    openGraph: { type: "website", title: training.name, description: training.shortDescription, url, images },
+    twitter: { card: "summary_large_image", title: training.name, description: training.shortDescription, images: images.map((item) => item.url) },
+  };
+}
 
 export default async function TrainingDetail({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const [training, all, settings] = await Promise.all([getTraining(slug), getTrainings(), getSettings()]);
-  if (!training) notFound();
+  if (!training || training.status !== "PUBLISHED") notFound();
   const related = all.filter((item) => item.slug !== slug).slice(0, 3);
   const checkoutAvailable = hasOnlineCheckout(training);
   return <>

@@ -3,7 +3,7 @@ import { ArrowRight, Atom, Award, BookOpen, BrainCircuit, Compass, Globe2, Gradu
 import type { Metadata } from "next";
 import { SectionEyebrow } from "../../components/SiteChrome";
 
-export const metadata: Metadata = { title: "Nosotros | Gimnasio del Cerebro", description: "Conoce el enfoque educativo de Gimnasio del Cerebro y la trayectoria de su fundadora, Marisa Antonieta Cardozo Arce." };
+export const metadata: Metadata = { title: "Nosotros", description: "Conoce el enfoque educativo de Gimnasio del Cerebro y la trayectoria de su fundadora, Marisa Antonieta Cardozo Arce." };
 
 export default function AboutPage() {
   return <>

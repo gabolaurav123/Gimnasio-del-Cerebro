@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Play, X } from "lucide-react";
 import type { Testimonial } from "../../db/repository";
 import { SectionEyebrow } from "./SiteChrome";
@@ -8,10 +8,9 @@ import { SectionEyebrow } from "./SiteChrome";
 function getYouTubeId(url: string) {
   try {
     const parsed = new URL(url);
-    if (parsed.hostname === "youtu.be") return parsed.pathname.slice(1);
-    if (parsed.pathname.startsWith("/shorts/")) return parsed.pathname.split("/")[2];
-    if (parsed.pathname.startsWith("/embed/")) return parsed.pathname.split("/")[2];
-    return parsed.searchParams.get("v");
+    if (!["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "www.youtube-nocookie.com"].includes(parsed.hostname)) return null;
+    const id = parsed.hostname === "youtu.be" ? parsed.pathname.slice(1) : /^\/(shorts|embed)\//.test(parsed.pathname) ? parsed.pathname.split("/")[2] : parsed.searchParams.get("v");
+    return id && /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
   } catch {
     return null;
   }
@@ -19,18 +18,19 @@ function getYouTubeId(url: string) {
 
 export function TestimonialStories({ testimonials }: { testimonials: Testimonial[] }) {
   const [active, setActive] = useState<Testimonial | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     if (!active) return;
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const previousOverflow = document.body.style.overflow;
-    const closeWithEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setActive(null);
-    };
+    const dialog = dialogRef.current;
+    dialog?.showModal();
     document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", closeWithEscape);
     return () => {
+      dialog?.close();
       document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", closeWithEscape);
+      previouslyFocused?.focus();
     };
   }, [active]);
 
@@ -63,18 +63,18 @@ export function TestimonialStories({ testimonials }: { testimonials: Testimonial
         </div>
       </div>
 
-      {active && activeVideoId && (
-        <div className="video-modal" role="dialog" aria-modal="true" aria-label={active.name}>
+      {active && (
+        <dialog className="video-modal" ref={dialogRef} aria-label={active.name} onCancel={(event) => { event.preventDefault(); setActive(null); }}>
           <div className="video-modal__panel">
             <div className="video-modal__heading">
               <div><span>{active.program ?? "Historia real"}</span><strong>{active.name}</strong></div>
               <button type="button" onClick={() => setActive(null)} aria-label="Cerrar video"><X /></button>
             </div>
-            <div className="video-modal__frame">
+            {activeVideoId ? <div className="video-modal__frame">
               <iframe src={`https://www.youtube-nocookie.com/embed/${activeVideoId}?autoplay=1&rel=0`} title={active.name} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
-            </div>
+            </div> : <p className="video-modal__fallback">Este video no está disponible para reproducir aquí. Puedes cerrar esta ventana y explorar las demás experiencias.</p>}
           </div>
-        </div>
+        </dialog>
       )}
     </section>
   );

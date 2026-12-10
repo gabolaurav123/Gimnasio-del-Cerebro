@@ -12,5 +12,5 @@ export function PublicShell({ children, whatsapp, notifications = [], associates
 
   if (pathname === "/login") return <main className="auth-main">{children}</main>;
 
-  return <WhatsAppProvider number={whatsapp}><SiteHeader notifications={notifications} /><main>{children}</main><SiteFooter associates={associates} /><WhatsAppFloat /><CookieConsent /><NeurofitnessPopup config={neurofitness} /></WhatsAppProvider>;
+  return <WhatsAppProvider number={whatsapp}><a className="skip-link" href="#contenido">Saltar al contenido</a><SiteHeader notifications={notifications} /><main id="contenido" tabIndex={-1}>{children}</main><SiteFooter associates={associates} /><WhatsAppFloat /><CookieConsent /><NeurofitnessPopup config={neurofitness} /></WhatsAppProvider>;
 }

@@ -5,7 +5,7 @@ import { whatsappUrl } from "../../../lib/whatsapp";
 import { SectionEyebrow } from "../../components/SiteChrome";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Eventos | Gimnasio del Cerebro", description: "Próximos eventos de Gimnasio del Cerebro." };
+export const metadata: Metadata = { title: "Eventos", description: "Próximos eventos de Gimnasio del Cerebro." };
 
 export default async function EventsPage() {
   const [events, settings] = await Promise.all([getEvents(), getSettings()]);

@@ -1,4 +1,5 @@
 import Image from "next/image";
+import type { Metadata } from "next";
 import { ArrowLeft } from "lucide-react";
 import { redirect } from "next/navigation";
 import { isAdmin } from "../../../lib/auth";
@@ -6,6 +7,10 @@ import { getCustomerSession } from "../../../lib/customer-auth";
 import { LoginForm } from "../../components/LoginForm";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = {
+  title: "Acceso a tu cuenta",
+  robots: { index: false, follow: false },
+};
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; mode?: string }> }) {
   const query = await searchParams;

@@ -7,7 +7,7 @@ import { hasOnlineCheckout } from "../../../lib/checkout-availability";
 import { SectionEyebrow } from "../../components/SiteChrome";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Productos | Gimnasio del Cerebro", description: "Productos y recursos disponibles de Gimnasio del Cerebro." };
+export const metadata: Metadata = { title: "Productos", description: "Productos y recursos disponibles de Gimnasio del Cerebro." };
 
 export default async function ProductsPage() {
   const [products, settings] = await Promise.all([getProducts(), getSettings()]);

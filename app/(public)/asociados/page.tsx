@@ -4,7 +4,7 @@ import { getAssociates } from "../../../db/repository";
 import { SectionEyebrow } from "../../components/SiteChrome";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Asociados | Gimnasio del Cerebro", description: "Organizaciones y comunidades asociadas a Gimnasio del Cerebro." };
+export const metadata: Metadata = { title: "Asociados", description: "Organizaciones y comunidades asociadas a Gimnasio del Cerebro." };
 
 export default async function AssociatesPage() {
   const associates = await getAssociates();

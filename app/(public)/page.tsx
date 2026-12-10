@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { ArrowRight, Atom, BrainCircuit, Compass, Globe2, MessageCircle, Sparkles, Users } from "lucide-react";
+import { ArrowRight, Atom, BrainCircuit, CalendarCheck, Compass, Globe2, MessageCircle, PackageOpen, Sparkles, Users } from "lucide-react";
 import type { Metadata } from "next";
 import { getPosts, getSettings, getTestimonials, getTrainings } from "../../db/repository";
 import { BlogCard, TrainingCard } from "../components/PublicUI";
@@ -9,7 +9,7 @@ import { whatsappUrl } from "../../lib/whatsapp";
 import { trainingCategories } from "../../lib/training-categories";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Gimnasio del Cerebro | Entrena tu cerebro. Transforma tu vida.", description: "Entrenamientos de desarrollo personal, mente y aprendizaje consciente desde 2014." };
+export const metadata: Metadata = { title: "Entrena tu cerebro. Transforma tu vida.", description: "Entrenamientos de desarrollo personal, mente y aprendizaje consciente desde 2014." };
 
 export default async function Home() {
   const [trainings, posts, settings, testimonials] = await Promise.all([getTrainings(), getPosts(), getSettings(), getTestimonials()]);
@@ -31,6 +31,8 @@ export default async function Home() {
         <a className="hero__scroll" href="#experiencia"><span />Descubrir</a>
       </section>
 
+      <nav className="home-pathways" aria-label="Elige tu próximo paso"><div className="shell"><a href="/entrenamientos"><BrainCircuit aria-hidden="true" /><span><small>Aprender y practicar</small><strong>Explorar entrenamientos</strong></span><ArrowRight aria-hidden="true" /></a><a href="/productos"><PackageOpen aria-hidden="true" /><span><small>Recursos para acompañarte</small><strong>Conocer los productos</strong></span><ArrowRight aria-hidden="true" /></a><a href="/agenda"><CalendarCheck aria-hidden="true" /><span><small>Orientación personal</small><strong>Consultar la agenda</strong></span><ArrowRight aria-hidden="true" /></a></div></nav>
+
       <section className="experience" id="experiencia">
         <div className="shell"><div className="section-heading section-heading--split"><div><SectionEyebrow>Una trayectoria que sigue creciendo</SectionEyebrow><h2>Desde 2014 entrenando cerebros alrededor del mundo.</h2></div><p>Una comunidad construida alrededor del aprendizaje, la consciencia y herramientas para comprendernos mejor.</p></div>
           <div className="stats-grid"><div><Compass /><strong>2014</strong><span>Año de inicio</span></div><div><Sparkles /><strong>+10</strong><span>Años de experiencia</span></div><div><Globe2 /><strong>+15</strong><span>Países alcanzados</span></div><div><Users /><strong>Miles</strong><span>De estudiantes</span></div></div>
@@ -45,7 +47,7 @@ export default async function Home() {
 
       <TestimonialStories testimonials={testimonials} />
 
-      <section className="manifesto"><div className="shell manifesto__grid"><div className="manifesto__visual"><div className="manifesto__brain"><img src="/images/brain-orbit-transparent-v2.png" alt="Cerebro transparente rodeado por anillos de conexión" width={720} height={720} /></div></div><div className="manifesto__copy"><SectionEyebrow>Conocer para transformar</SectionEyebrow><h2>No se trata de saber más. Se trata de <em>comprender mejor.</em></h2><p>Gimnasio del Cerebro propone espacios de entrenamiento donde el conocimiento se vuelve experiencia, observación y nuevas formas de actuar.</p><div className="manifesto__points"><div><span>01</span><p><strong>Consciencia</strong>Observar cómo pensamos, sentimos y respondemos.</p></div><div><span>02</span><p><strong>Entrenamiento</strong>Llevar lo aprendido a la práctica cotidiana.</p></div><div><span>03</span><p><strong>Transformación</strong>Ampliar posibilidades desde una comprensión más profunda.</p></div></div><a className="button button--primary" href="/contacto">Conocer Gimnasio del Cerebro <ArrowRight size={18} /></a></div></div></section>
+      <section className="manifesto"><div className="shell manifesto__grid"><div className="manifesto__visual"><div className="manifesto__brain"><img src="/images/brain-orbit-transparent-v2.png" alt="Cerebro transparente rodeado por anillos de conexión" width={720} height={720} /></div></div><div className="manifesto__copy"><SectionEyebrow>Conocer para transformar</SectionEyebrow><h2>No se trata de saber más. Se trata de <em>comprender mejor.</em></h2><p>Gimnasio del Cerebro propone espacios de entrenamiento donde el conocimiento se vuelve experiencia, observación y nuevas formas de actuar.</p><div className="manifesto__points"><div><span>01</span><p><strong>Consciencia</strong>Observar cómo pensamos, sentimos y respondemos.</p></div><div><span>02</span><p><strong>Entrenamiento</strong>Llevar lo aprendido a la práctica cotidiana.</p></div><div><span>03</span><p><strong>Transformación</strong>Ampliar posibilidades desde una comprensión más profunda.</p></div></div><a className="button button--primary" href="/nosotros">Conocer Gimnasio del Cerebro <ArrowRight size={18} /></a></div></div></section>
 
       <section className="journal-section"><div className="shell"><div className="section-heading section-heading--split"><div><SectionEyebrow>Ideas para seguir creciendo</SectionEyebrow><h2>Sigue entrenando tu mente</h2></div><div><p>Artículos, herramientas y contenido para seguir expandiendo tu consciencia.</p><a className="text-link" href="/blog">Ver todos los artículos <ArrowRight size={16} /></a></div></div><div className="blog-grid">{posts.slice(0, 3).map((post, index) => <BlogCard post={post} index={index} key={post.id} />)}</div></div></section>
 

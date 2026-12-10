@@ -4,7 +4,7 @@ import { BlogGrid } from "../../components/PublicUI";
 import { SectionEyebrow } from "../../components/SiteChrome";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Blog | Gimnasio del Cerebro", description: "Artículos sobre mente, consciencia, aprendizaje y desarrollo personal." };
+export const metadata: Metadata = { title: "Blog", description: "Artículos sobre mente, consciencia, aprendizaje y desarrollo personal." };
 
 export default async function BlogPage() {
   const posts = await getPosts();

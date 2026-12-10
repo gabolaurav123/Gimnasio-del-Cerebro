@@ -5,7 +5,7 @@ import { AppointmentForm } from "../../components/PublicUI";
 import { SectionEyebrow } from "../../components/SiteChrome";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Agenda tu cita | Gimnasio del Cerebro", description: "Solicita una cita de orientación con Gimnasio del Cerebro." };
+export const metadata: Metadata = { title: "Agenda tu cita", description: "Solicita una cita de orientación con Gimnasio del Cerebro." };
 
 export default async function AppointmentPage() {
   const trainings = await getTrainings();
