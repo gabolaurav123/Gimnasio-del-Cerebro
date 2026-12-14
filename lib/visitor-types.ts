@@ -1,0 +1,30 @@
+export type VisitGroup = { label: string; count: number };
+export type Visitor = {
+  id: string;
+  identified: boolean;
+  country: string;
+  region: string;
+  city: string;
+  views: number;
+  sessions: number;
+  first: string;
+  last: string;
+  path: string;
+  referrer: string;
+  device: string;
+};
+export type Journey = { path: string; at: string; referrer: string; device: string };
+export type VisitReport = {
+  visitors: number;
+  sessions: number;
+  views: number;
+  returning: number;
+  identified: number;
+  countries: number;
+  activity: VisitGroup[];
+  locations: VisitGroup[];
+  pages: VisitGroup[];
+  sources: VisitGroup[];
+  directory: Visitor[];
+  pageSize: number;
+};

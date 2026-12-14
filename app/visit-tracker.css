@@ -1,0 +1,41 @@
+.visit-choice, .visit-settings {
+  --visit-accent: #124c89;
+  --visit-fg: #142d4b;
+  scroll-margin-top: 7rem;
+}
+.visit-choice {
+  position: fixed;
+  z-index: 100;
+  left: clamp(12px, 2.5vw, 32px);
+  bottom: max(14px, env(safe-area-inset-bottom));
+  width: min(405px, calc(100vw - 106px));
+  background: #fff;
+  color: var(--visit-fg);
+  padding: 18px;
+  border: 1px solid #c7d8ec;
+  border-radius: 15px;
+  box-shadow: 0 8px 38px #142b3a24;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.visit-choice p { font-size: inherit; line-height: inherit; margin: 0 0 12px; }
+.visit-choice a { color: var(--visit-accent); font-weight: 650; text-decoration: underline; }
+.visit-choice div, .visit-settings div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.visit-choice button, .visit-settings button {
+  min-height: 44px;
+  padding: 9px 13px;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--visit-accent);
+  cursor: pointer;
+  background: #fff;
+  border-radius: 9px;
+  border: 1px solid var(--visit-accent);
+}
+.visit-choice button:last-child, .visit-settings button:first-child { color: white; background: var(--visit-accent); }
+.visit-choice :focus-visible, .visit-settings :focus-visible { outline: 3px solid #be751b; outline-offset: 3px; }
+@media (max-width: 495px) {
+  .visit-choice { padding: 14px; font-size: 13px; bottom: 12px; width: min(335px, calc(100vw - 96px)); }
+  .visit-choice button { flex: 1 1 auto; padding: 8px; }
+}

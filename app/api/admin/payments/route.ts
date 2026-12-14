@@ -1,3 +1,4 @@
+import { hasStock, paymentCatalog } from "../../../../db/inventory";
 import { z } from "zod";
 import { createPayment, getPayments } from "../../../../db/repository";
 import { getRequestAdmin } from "../../../../lib/auth";
@@ -11,7 +12,7 @@ const paymentSchema = z.object({
   itemType: z.enum(["PRODUCT", "TRAINING", "EVENT", "OTHER"]),
   itemId: optionalText(120),
   amount: z.coerce.number().positive().max(100000000),
-  currency: z.enum(["BOB", "USD", "EUR"]),
+  currency: z.enum(["BOB", "USD", "EUR", "ARS"]),
   paymentMethod: z.enum(["BANK_TRANSFER", "QR", "CASH", "CARD", "OTHER"]),
   providerReference: optionalText(180),
   paidAt: optionalText(40),
@@ -29,6 +30,8 @@ export async function POST(request: Request) {
   const parsed = paymentSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Revisa los datos del pago." }, { status: 400 });
   const data = parsed.data;
+  if (data.itemType !== "OTHER" && !(await paymentCatalog()).some(item=>item.id === data.itemId && item.type === data.itemType)) return Response.json({error:"Elige un artículo del catálogo."},{status:400});
+  if (data.itemType === "PRODUCT" && !await hasStock(data.itemId)) return Response.json({error:"Este producto se agotó."},{status:409});
   const result = await createPayment({
     payerName: data.payerName, payerEmail: data.payerEmail || null, payerPhone: data.payerPhone || null,
     concept: data.concept, itemType: data.itemType, itemId: data.itemId || null,

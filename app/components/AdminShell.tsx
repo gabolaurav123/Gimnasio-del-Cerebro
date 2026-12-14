@@ -2,48 +2,97 @@
 
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { ArrowLeft, BookOpen, Bot, BrainCircuit, Calculator, CalendarDays, ChevronRight, ContactRound, CreditCard, FileText, Gauge, Gamepad2, Handshake, ImageIcon, LogOut, Menu, MessageCircleMore, MessageSquareQuote, Search, Settings2, ShoppingBag, UserRoundCheck, UsersRound, X } from "lucide-react";
-import { FormEvent, useState } from "react";
+import { ArrowUpRight, BookOpen, Bot, BrainCircuit, Calculator, CalendarDays, CalendarClock, ChevronRight, ContactRound, CreditCard, FileText, Gauge, Handshake, ImageIcon, LogOut, Menu, MessageCircleMore, MessageSquareQuote, Search, Settings2, ShoppingBag, UserRoundCheck, UsersRound, X, PackageOpen, ChartNoAxesCombined, type LucideIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { AdminRole } from "../../db/repository";
 
-const items = [
-  { href: "/admin", label: "Dashboard", icon: Gauge, roles: ["SUPERADMIN", "EDITOR", "COMERCIAL"] },
-  { href: "/admin/crm", label: "Contactos y citas", icon: ContactRound, roles: ["SUPERADMIN", "COMERCIAL"] },
-  { href: "/admin/entrenamientos", label: "Entrenamientos", icon: BrainCircuit, roles: ["SUPERADMIN", "EDITOR"] },
-  { href: "/admin/eventos", label: "Eventos", icon: CalendarDays, roles: ["SUPERADMIN", "EDITOR"] },
-  { href: "/admin/reto-neurofitness", label: "Reto Neurofitness", icon: Gamepad2, roles: ["SUPERADMIN", "COMERCIAL"] },
-  { href: "/admin/productos", label: "Productos", icon: ShoppingBag, roles: ["SUPERADMIN", "EDITOR"] },
-  { href: "/admin/pagos", label: "Pagos", icon: CreditCard, roles: ["SUPERADMIN", "COMERCIAL"] },
-  { href: "/admin/contabilidad", label: "Contabilidad", icon: Calculator, roles: ["SUPERADMIN"] },
-  { href: "/admin/clientes", label: "Usuarios clientes", icon: UserRoundCheck, roles: ["SUPERADMIN", "COMERCIAL"] },
-  { href: "/admin/asistentes", label: "Asistentes IA", icon: Bot, roles: ["SUPERADMIN"] },
-  { href: "/admin/blog", label: "Blog", icon: BookOpen, roles: ["SUPERADMIN", "EDITOR"] },
-  { href: "/admin/testimonios", label: "Testimonios", icon: MessageSquareQuote, roles: ["SUPERADMIN", "EDITOR"] },
-  { href: "/admin/asociados", label: "Asociados", icon: Handshake, roles: ["SUPERADMIN", "EDITOR"] },
-  { href: "/admin/whatsapp", label: "WhatsApp + IA", icon: MessageCircleMore, roles: ["SUPERADMIN"] },
-  { href: "/admin/contenido", label: "Contenido web", icon: FileText, roles: ["SUPERADMIN", "EDITOR"] },
-  { href: "/admin/media", label: "Biblioteca multimedia", icon: ImageIcon, roles: ["SUPERADMIN", "EDITOR"] },
-  { href: "/admin/usuarios", label: "Usuarios", icon: UsersRound, roles: ["SUPERADMIN"] },
-  { href: "/admin/configuracion", label: "Configuración", icon: Settings2, roles: ["SUPERADMIN"] },
+type Section = [path: string, label: string, icon: LucideIcon, roles: AdminRole[], terms?: string];
+const owner: AdminRole[] = ["SUPERADMIN"];
+const sales: AdminRole[] = [...owner, "COMERCIAL"];
+const content: AdminRole[] = [...owner, "EDITOR"];
+const groups: [string, Section[]][] = [
+  ["Mi jornada", [
+    ["/admin", "Inicio", Gauge, [...sales, "EDITOR"], "dashboard resumen"],
+    ["/admin/agenda", "Citas y disponibilidad", CalendarClock, sales, "agenda turnos horarios"],
+    ["/admin/crm", "Contactos", ContactRound, sales, "leads seguimiento crm"],
+    ["/admin/whatsapp", "WhatsApp", MessageCircleMore, owner, "qr chat comunicación"],
+    ["/admin/visitantes", "Visitantes", ChartNoAxesCombined, owner, "analítica tráfico estadísticas sesiones"],
+  ]],
+  ["Catálogo y ventas", [
+    ["/admin/pagos", "Ventas y pagos", CreditCard, sales, "cobros"],
+    ["/admin/inventario", "Inventario", PackageOpen, sales, "existencias stock"],
+    ["/admin/clientes", "Compradores", UserRoundCheck, sales, "clientes"],
+    ["/admin/productos", "Productos", ShoppingBag, content, "tienda"],
+    ["/admin/entrenamientos", "Entrenamientos", BrainCircuit, content, "cursos neuroretos talleres programas"],
+    ["/admin/eventos", "Eventos", CalendarDays, content],
+  ]],
+  ["Página web", [
+    ["/admin/blog", "Publicaciones", BookOpen, content, "blog borradores artículos"],
+    ["/admin/contenido", "Portada", FileText, content, "contenido textos"],
+    ["/admin/media", "Imágenes y archivos", ImageIcon, content, "multimedia biblioteca"],
+    ["/admin/testimonios", "Testimonios", MessageSquareQuote, content],
+    ["/admin/asociados", "Asociados", Handshake, content],
+  ]],
+  ["Administración", [
+    ["/admin/usuarios", "Equipo y vendedores", UsersRound, owner, "usuarios permisos cuentas"],
+    ["/admin/configuracion", "Configuración", Settings2, owner, "redes ajustes"],
+    ["/admin/contabilidad", "Contabilidad", Calculator, owner],
+    ["/admin/asistentes", "Asistentes", Bot, owner, "ia"],
+  ]],
 ];
+const normalize = (text: string) => text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const roles = { SUPERADMIN: "Administración", EDITOR: "Edición", COMERCIAL: "Ventas y seguimiento" };
 
 export function AdminShell({ children, user }: { children: React.ReactNode; user: { email: string; role: AdminRole } }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const visibleItems = items.filter((item) => item.roles.includes(user.role));
+  const input = useRef<HTMLInputElement>(null);
+  const sections = groups.map(([name, items]) => ({ name, items: items.filter((item) => item[3].includes(user.role)) })).filter(group => group.items.length);
+  const active = (href: string) => path === href || (href !== "/admin" && path.startsWith(href + "/"));
+  const items = sections.flatMap(s => s.items);
+  const current = items.find(([slug]) => active(slug))?.[1] ?? "Panel";
+  const matches = items.filter(([, label, , , keywords]) => normalize(label + " " + (keywords ?? "")).includes(normalize(search.trim())));
+  useEffect(() => {
+    function keyboard(e: KeyboardEvent) {
+      if (e.key === "Escape") { setOpen(false); setSearch(""); input.current?.blur(); }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && input.current?.offsetWidth) {
+        e.preventDefault();
+        input.current.select();
+      }
+    }
+    window.addEventListener("keydown", keyboard);
+    return () => window.removeEventListener("keydown", keyboard);
+  }, []);
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
     window.location.assign("/login");
   }
-  function searchPanel(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const query = search.trim().toLocaleLowerCase("es");
-    if (!query) return;
-    const match = visibleItems.find((item) => item.label.toLocaleLowerCase("es").includes(query));
-    if (match) window.location.assign(match.href);
-  }
-  const current = visibleItems.filter((item) => path === item.href || path.startsWith(`${item.href}/`)).at(-1)?.label ?? "Panel";
-  const initials = user.email.slice(0, 2).toUpperCase();
-  return <div className="admin-shell"><aside className={`admin-sidebar ${open ? "admin-sidebar--open" : ""}`}><div className="admin-sidebar__brand"><a href="/" title="Volver a Gimnasio del Cerebro"><Image src="/logos/gdc-full-v2.jpg" alt="" width={52} height={52} /><span><strong>GDC</strong>Administración</span></a><button onClick={() => setOpen(false)} type="button" aria-label="Cerrar menú"><X /></button></div><a className="admin-back-site" href="/"><ArrowLeft size={16} />Volver al sitio</a><nav>{visibleItems.map(({ href, label, icon: Icon }) => <a className={path === href || (href !== "/admin" && path.startsWith(`${href}/`)) ? "active" : ""} href={href} key={href} onClick={() => setOpen(false)}><Icon size={19} /><span>{label}</span>{(path === href || (href !== "/admin" && path.startsWith(`${href}/`))) && <ChevronRight size={15} />}</a>)}</nav><button className="admin-logout" type="button" onClick={logout}><LogOut size={18} />Cerrar sesión</button></aside><div className="admin-main"><header className="admin-topbar"><button className="admin-menu" type="button" onClick={() => setOpen(true)} aria-label="Abrir menú"><Menu /></button><div><span>{user.email}</span><strong>{current}</strong></div><form className="admin-search" role="search" onSubmit={searchPanel}><Search size={18} /><label className="sr-only" htmlFor="admin-global-search">Búsqueda global</label><input id="admin-global-search" list="admin-search-sections" placeholder="Buscar en el panel" value={search} onChange={(event) => setSearch(event.target.value)} /><datalist id="admin-search-sections">{visibleItems.map((item) => <option value={item.label} key={item.href} />)}</datalist></form><a className="admin-topbar__site" href="/" title="Volver al sitio"><ArrowLeft size={17} /><span>Ver sitio</span></a><div className="admin-avatar" title={user.role}>{initials}</div></header><main className="admin-content">{children}</main></div></div>;
+  return <div className="admin-shell">
+    {open && <button className="workspace-overlay" aria-label="Cerrar navegación" onClick={() => setOpen(false)} />}
+    <aside id="panel-nav" className={open ? "admin-sidebar admin-sidebar--open" : "admin-sidebar"}>
+      <div className="admin-sidebar__brand">
+        <a href="/admin"><Image src="/logos/gdc-full-v2.jpg" alt="" width={52} height={52} /><span><strong>Gimnasio<br/>del Cerebro</strong>{roles[user.role]}</span></a>
+        <button onClick={() => setOpen(false)} type="button" aria-label="Cerrar menú"><X /></button>
+      </div>
+      <nav aria-label="Panel administrativo">{sections.map(({name, items}) => <div key={name}>
+        <h2>{name}</h2>
+        {items.map(([href, label, Icon]) => <a className={active(href) ? "active" : ""} href={href} key={href} aria-current={active(href) ? "page" : undefined} onClick={() => setOpen(false)}><Icon size={18}/><span>{label}</span>{active(href) && <ChevronRight size={15}/>}</a>)}
+      </div>)}</nav>
+      <button className="admin-logout" type="button" onClick={logout}><LogOut size={18}/>Cerrar sesión</button>
+    </aside>
+    <div className="admin-main">
+      <header className="admin-topbar">
+        <button className="admin-menu" type="button" onClick={() => setOpen(true)} aria-label="Abrir menú" aria-expanded={open} aria-controls="panel-nav"><Menu/></button>
+        <div><span>{user.email}</span><strong>{current}</strong></div>
+        <form className="admin-search" role="search" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setSearch(""); }} onSubmit={e => { e.preventDefault(); if (search.trim() && matches.length) window.location.assign(matches[0][0]); }}>
+          <Search size={18}/><input type="search" ref={input} aria-label="Buscar sección" autoComplete="off" placeholder="Buscar en el panel" value={search} onChange={e => setSearch(e.target.value)}/><kbd>Ctrl K</kbd>
+          {search.trim() && <div className="workspace-matches">{matches.length ? matches.map(([slug,label,Icon]) => <a href={slug} key={slug}><Icon size={16}/>{label}</a>) : <p>No se encontró la sección.</p>}</div>}
+        </form>
+        <a className="admin-topbar__site" href="/" title="Volver a Gimnasio del Cerebro" aria-label="Volver al sitio"><span>Ver sitio</span><ArrowUpRight size={17}/></a>
+        <div className="admin-avatar" title={roles[user.role]}>{user.email.slice(0, 2).toUpperCase()}</div>
+      </header>
+      <main className="admin-content">{children}</main>
+    </div>
+  </div>;
 }

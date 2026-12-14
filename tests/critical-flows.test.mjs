@@ -161,8 +161,10 @@ test("la agenda registra citas y las expone en la bandeja administrativa", async
   assert.match(route, /requestIsSameOrigin/);
   assert.match(route, /public-appointment/);
   assert.match(repository, /CREATE TABLE IF NOT EXISTS appointments/);
-  assert.match(crm, /Contactos y citas pendientes/);
-  assert.match(crm, /AppointmentTable/);
+  assert.match(crm, /href="\/admin\/agenda"/);
+  const agenda = await read("../app/admin/agenda/page.tsx");
+  assert.match(agenda, /AppointmentTable/);
+  assert.match(agenda, /AppointmentBlockManager/);
 });
 
 test("productos, eventos y asociados son módulos administrables", async () => {
@@ -253,9 +255,9 @@ test("cada entrenamiento tiene portada propia y la configuración de pago se pre
   const covers = [...repository.matchAll(/heroImage: "(\/images\/catalog\/covers\/[^"]+)"/g)].map((match) => match[1]);
   assert.equal(covers.length, 22);
   assert.equal(new Set(covers).size, covers.length);
-  assert.match(repository, /UPDATE trainings SET logo = \?, hero_image = \?, checkout_external_id = COALESCE/);
-  assert.match(repository, /trainingCheckoutSyncBatch/);
-  assert.match(repository, /checkout_provider = \?, checkout_url = COALESCE\(\?, checkout_url\), checkout_external_id = \?/);
+  assert.match(repository, /INSERT OR IGNORE INTO trainings .*hero_image.*checkout_external_id/);
+  assert.doesNotMatch(repository, /trainingCheckoutSyncBatch|trainingLogoSyncBatch|productCheckoutSyncBatch/);
+  assert.match(repository, /UPDATE trainings SET name = .*hero_image.*checkout_provider.*checkout_external_id.*deleted_at IS NULL/);
   assert.match(repository, /https:\/\/pay\.hotmart\.com\/I95298513M/);
   assert.match(repository, /https:\/\/pay\.hotmart\.com\/A102005977H/);
   assert.match(repository, /https:\/\/pay\.hotmart\.com\/V95461171E/);
@@ -440,7 +442,7 @@ test("WhatsApp e IA usan catálogo dinámico, contexto, derivación humana y sec
     read("../app/components/WhatsAppAdmin.tsx"),
     read("../app/api/admin/whatsapp/send/route.ts"),
   ]);
-  assert.match(shell, /WhatsApp \+ IA/);
+  assert.match(shell, /"\/admin\/whatsapp", "WhatsApp", MessageCircleMore, owner/);
   assert.match(config, /AI_CONFIG/);
   assert.match(config, /No inventes precios/);
   assert.match(catalog, /getTrainings\(\).*getProducts\(\)/s);

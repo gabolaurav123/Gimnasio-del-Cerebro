@@ -1,3 +1,4 @@
+import "./workspace.css";
 import { redirect } from "next/navigation";
 import { getAdminSession } from "../../lib/auth";
 import { AdminShell } from "../components/AdminShell";

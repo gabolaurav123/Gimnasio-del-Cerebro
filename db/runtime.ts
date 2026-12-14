@@ -11,6 +11,7 @@ export interface AppStatement {
 
 export interface AppDatabase {
   dialect: DatabaseDialect;
+  transaction?<T>(work:(db:AppDatabase)=>Promise<T>): Promise<T>;
   prepare(query: string): AppStatement;
   batch(statements: AppStatement[]): Promise<unknown>;
 }
@@ -23,6 +24,7 @@ export class DatabaseUnavailableError extends Error {
 }
 
 type PostgresClient = {
+  begin<T>(work:(client:PostgresClient)=>Promise<T>): Promise<T>;
   unsafe(query: string, values?: readonly unknown[]): Promise<readonly Record<string, unknown>[]>;
 };
 
@@ -72,6 +74,10 @@ class PostgresDatabase implements AppDatabase {
   readonly dialect = "postgres" as const;
 
   constructor(private readonly client: PostgresClient) {}
+
+  transaction<T>(work:(db:AppDatabase)=>Promise<T>): Promise<T> {
+    return this.client.begin(client => work(new PostgresDatabase(client)));
+  }
 
   prepare(query: string) {
     return new PostgresStatement(this.client, query);

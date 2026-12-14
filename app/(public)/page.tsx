@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Entrena tu cerebro. Transforma tu vi
 
 export default async function Home() {
   const [trainings, posts, settings, testimonials] = await Promise.all([getTrainings(), getPosts(), getSettings(), getTestimonials()]);
-  const heroParts = settings.heroTitle.split(".").filter(Boolean);
+  const heroParts = settings.heroTitle.trim().split(/(?<=[.!?])\s+/).filter(Boolean);
   return (
     <>
       <section className="hero">
@@ -22,7 +22,7 @@ export default async function Home() {
         <div className="shell hero__content">
           <div className="hero__copy">
             <div className="eyebrow eyebrow--light"><Sparkles size={16} />{settings.heroEyebrow}</div>
-            <h1>{heroParts[0]}.<br /><em>{heroParts.slice(1).join(".")}.</em></h1>
+            <h1>{heroParts[0]}{heroParts.length > 1 && <><br/><em>{heroParts.slice(1).join(" ")}</em></>}</h1>
             <p>{settings.heroDescription}</p>
             <div className="button-row"><a className="button button--light" href="/entrenamientos">Explorar entrenamientos <ArrowRight size={18} /></a><a className="button button--ghost-light" href={whatsappUrl("Hola, quisiera recibir información sobre los entrenamientos de Gimnasio del Cerebro.", settings.whatsapp)} target="_blank" rel="noreferrer"><MessageCircle size={18} />Hablar por WhatsApp</a></div>
             <div className="hero__trust"><span>Neurociencia aplicada</span><span>Aprendizaje consciente</span><span>Perspectiva cuántica conceptual</span></div>

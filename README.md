@@ -121,7 +121,15 @@ npm run admin:hash -- "una-contraseña-segura"
 
 Usa el resultado como `ADMIN_PASSWORD_HASH`. Si existen ambas variables, `ADMIN_PASSWORD` tiene prioridad. `SESSION_SECRET` debe ser un valor aleatorio largo.
 
-El usuario definido por `ADMIN_EMAIL` y `ADMIN_PASSWORD` (o `ADMIN_PASSWORD_HASH`) se crea o sincroniza automáticamente como `SUPERADMIN`, incluso si ya existía con otro identificador interno. Desde **Administración → Usuarios** puede crear usuarios adicionales con rol Editor o Comercial, cambiar contraseñas y desactivar accesos. Las sesiones se invalidan si el usuario queda inactivo.
+El usuario definido por `ADMIN_EMAIL` y `ADMIN_PASSWORD` (o `ADMIN_PASSWORD_HASH`) se crea o sincroniza automáticamente como `SUPERADMIN`, incluso si ya existía con otro identificador interno. Desde **Administración → Equipo y vendedores** puede crear usuarios adicionales con rol Editor o Comercial, cambiar contraseñas y desactivar accesos. Las sesiones se invalidan si el usuario queda inactivo o cambia su contraseña, correo o rol.
+
+### Operación diaria
+
+- En **Mi jornada** encontrarás las solicitudes de cita y los bloqueos de disponibilidad. En **Contactos** elige a la persona responsable del seguimiento y la fecha de la próxima gestión.
+- En **Equipo y vendedores** el perfil de ventas permite gestionar cobros, contactos, agenda y compradores. Admite consulta de inventario. Solo administración ajusta existencias, gestiona el equipo, vincula WhatsApp y accede a visitantes.
+- En **Publicaciones** crea un borrador, edita el contenido y selecciona Publicado cuando esté listo. El estado Oculto permite retirarlo temporalmente. Eliminar retira el registro del listado y conserva su historial en la base de datos.
+- En **Inventario**, introduce el total acumulado de cada producto, incluidas sus ventas verificadas. Un campo vacío indica que no se limita la cantidad. Una venta verificada equivale a una unidad. Pasa a Reembolsado para devolver esa unidad. Un pago ya cobrado en un proveedor externo se concilia aunque agote el inventario. Si vendes por enlaces externos, coordina también la disponibilidad con el proveedor.
+- En **Configuración**, guarda las direcciones de redes sociales o sus nombres de usuario. Los perfiles vacíos se ocultan.
 
 ## CRM
 

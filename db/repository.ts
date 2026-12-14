@@ -71,6 +71,7 @@ export type Contact = {
   message: string;
   source: string;
   status: string;
+  assignee?: string | null;
   nextFollowUp: string | null;
   createdAt: string;
   updatedAt: string;
@@ -899,6 +900,8 @@ const additiveMigrations = [
   `ALTER TABLE appointment_blocks ADD COLUMN recurrence TEXT NOT NULL DEFAULT 'DATE'`,
   `ALTER TABLE appointment_blocks ADD COLUMN weekday INTEGER`,
   `ALTER TABLE appointment_blocks ADD COLUMN end_date TEXT`,
+  `ALTER TABLE blog_posts ADD COLUMN deleted_at TEXT`,
+  `ALTER TABLE products ADD COLUMN stock_total INTEGER`,
   `ALTER TABLE products ADD COLUMN deleted_at TEXT`,
   `ALTER TABLE events ADD COLUMN deleted_at TEXT`,
   `ALTER TABLE neurofitness_attempts ADD COLUMN whatsapp_delivery_status TEXT NOT NULL DEFAULT 'PENDING'`,
@@ -966,13 +969,11 @@ export function ensureDatabase() {
     const configuredHash = adminConfig.ADMIN_PASSWORD_HASH?.trim() ?? "";
     const configuredPassword = adminConfig.ADMIN_PASSWORD?.trim() ?? "";
     const validHash = /^\$2[aby]\$\d{2}\$/.test(configuredHash);
-    const passwordHash = configuredPassword
-      ? await bcrypt.hash(configuredPassword, 12)
-      : validHash
-        ? configuredHash
-        : configuredHash.length >= 8
-          ? await bcrypt.hash(configuredHash, 12)
-          : "";
+    const password = configuredPassword || (!validHash && configuredHash.length >= 8 ? configuredHash : "");
+    const existing = password && adminEmail ? await db.prepare(`SELECT password_hash FROM users WHERE LOWER(email) = ? LIMIT 1`).bind(adminEmail).first<{ password_hash: string }>() : null;
+    const passwordHash = password
+      ? existing?.password_hash && await bcrypt.compare(password, existing.password_hash) ? existing.password_hash : await bcrypt.hash(password, 12)
+      : validHash ? configuredHash : "";
     if (adminEmail && passwordHash) {
       await db.batch([
         db.prepare(`UPDATE users SET password_hash = ?, role = 'SUPERADMIN', active = 1, updated_at = CURRENT_TIMESTAMP WHERE LOWER(email) = ?`)
@@ -1003,30 +1004,15 @@ export function ensureDatabase() {
       db.prepare(`INSERT OR IGNORE INTO products (id, name, slug, description, image, price_label, discount_label, resource_url, dashboard_content, checkout_provider, checkout_url, checkout_external_id, price_cents, currency, status, display_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .bind(item.id, item.name, item.slug, item.description, item.image, item.priceLabel, item.discountLabel, item.resourceUrl, item.dashboardContent, item.checkoutProvider, item.checkoutUrl, item.checkoutExternalId || null, item.priceCents, item.currency, item.status, item.displayOrder),
     );
-    const trainingLogoSyncBatch = trainingSeeds.map((item) =>
-      db.prepare(`UPDATE trainings SET logo = ?, hero_image = ?, checkout_external_id = COALESCE(checkout_external_id, ?) WHERE id = ?`).bind(item.logo, item.heroImage, item.checkoutExternalId || null, item.id),
-    );
-    const trainingCheckoutSyncBatch = trainingSeeds
-      .filter((item) => item.checkoutProvider === "HOTMART")
-      .map((item) =>
-        db.prepare(`UPDATE trainings SET checkout_provider = ?, checkout_url = COALESCE(?, checkout_url), checkout_external_id = ?, currency = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND (checkout_provider = 'MANUAL' OR checkout_external_id IS NULL OR checkout_external_id IN ('6010207', '6721419'))`)
-          .bind(item.checkoutProvider, item.checkoutUrl, item.checkoutExternalId || null, item.currency, item.id),
-      );
-    const productCheckoutSyncBatch = productSeeds.map((item) =>
-      db.prepare(`UPDATE products SET image = ?, checkout_external_id = COALESCE(checkout_external_id, ?) WHERE id = ?`).bind(item.image, item.checkoutExternalId || null, item.id),
-    );
-    const cap = productSeeds.find((item) => item.id === "product-gdc-cap");
-    const featuredProductCopySyncBatch = cap ? [
-      db.prepare(`UPDATE products SET checkout_provider = 'STRIPE', checkout_url = NULL, checkout_external_id = ?, price_cents = ?, currency = ?, price_label = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND checkout_url = ?`)
-        .bind(cap.checkoutExternalId, cap.priceCents, cap.currency, cap.priceLabel, cap.id, "https://buy.stripe.com/6oU3cvb3E9GYglgcNB97H03"),
-      db.prepare(`UPDATE products SET name = ?, description = ?, price_label = ?, discount_label = ?, dashboard_content = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND name IN (?, ?)`)
-        .bind(cap.name, cap.description, cap.priceLabel, cap.discountLabel, cap.dashboardContent, cap.id, "Gorro Gimnasio del Cerebro", "Gorro Gimnasio del Cerebro by Kirius"),
-      db.prepare(`UPDATE products SET status = 'HIDDEN', updated_at = CURRENT_TIMESTAMP WHERE id = 'product-bioshield-kirius' AND checkout_provider = 'MANUAL' AND checkout_url IS NULL`),
-    ] : [];
-    const associateImageSyncBatch = associateSeeds.map((item) =>
-      db.prepare(`UPDATE associates SET image = ? WHERE id = ?`).bind(item.image, item.id),
-    );
-    await db.batch([...trainingBatch, ...postBatch, ...testimonialBatch, ...associateBatch, ...productBatch, ...trainingLogoSyncBatch, ...trainingCheckoutSyncBatch, ...productCheckoutSyncBatch, ...featuredProductCopySyncBatch, ...associateImageSyncBatch]);
+    // Seeds initialize missing items only. Never replace staff edits on restart.
+    await db.batch([...trainingBatch, ...postBatch, ...testimonialBatch, ...associateBatch, ...productBatch]);
+    await db.prepare(`UPDATE events SET status = 'HIDDEN' WHERE status = 'PUBLISHED' AND (LOWER(TRIM(title)) IN ('return of fitness','reto neurofitness','reto neurofitness 2026') OR slug IN ('return-of-fitness','reto-neurofitness','reto-neurofitness-2026'))`).run();
+    await db.prepare(`UPDATE site_settings SET value = 'false' WHERE key = 'neurofitnessEnabled' AND value <> 'false'`).run();
+    const profileSeed = await db.prepare(`SELECT value FROM site_settings WHERE key = 'socialProfileV1'`).first();
+    if (!profileSeed) {
+      await db.prepare(`UPDATE site_settings SET value = ? WHERE key = 'instagram' AND value = ''`).bind(defaultSettings.instagram).run();
+      await db.prepare(`INSERT OR IGNORE INTO site_settings (key,value) VALUES ('socialProfileV1','1')`).run();
+    }
     return db;
   })().catch((error) => {
     ready = null;
@@ -1111,6 +1097,7 @@ function mapContact(row: Record<string, unknown>): Contact {
     message: String(row.message),
     source: String(row.source),
     status: String(row.status),
+    assignee: row.assignee ? String(row.assignee) : null,
     nextFollowUp: row.next_follow_up ? String(row.next_follow_up) : null,
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
@@ -1188,9 +1175,9 @@ export async function getTrainings(includeHidden = false) {
       ? db.prepare(`SELECT * FROM trainings WHERE deleted_at IS NULL ORDER BY display_order, name`)
       : db.prepare(`SELECT * FROM trainings WHERE status = 'PUBLISHED' AND deleted_at IS NULL ORDER BY display_order, name`);
     const result = await statement.all<Record<string, unknown>>();
-    return result.results.map(mapTraining);
+    return result.results.map(mapTraining).map(item => includeHidden ? item : { ...item, dashboardContent: null });
   } catch (error) {
-    if (canUsePublicFallback(error, includeHidden)) return trainingSeeds.filter((item) => includeHidden || item.status === "PUBLISHED");
+    if (canUsePublicFallback(error, includeHidden)) return trainingSeeds.filter((item) => includeHidden || item.status === "PUBLISHED").map(item => includeHidden ? item : { ...item, dashboardContent: null });
     throw error;
   }
 }
@@ -1210,8 +1197,8 @@ export async function getPosts(includeDrafts = false) {
   try {
     const db = await ensureDatabase();
     const statement = includeDrafts
-      ? db.prepare(`SELECT * FROM blog_posts ORDER BY published_at DESC, created_at DESC`)
-      : db.prepare(`SELECT * FROM blog_posts WHERE status = 'PUBLISHED' ORDER BY published_at DESC, created_at DESC`);
+      ? db.prepare(`SELECT * FROM blog_posts WHERE deleted_at IS NULL ORDER BY published_at DESC, created_at DESC`)
+      : db.prepare(`SELECT * FROM blog_posts WHERE deleted_at IS NULL AND status = 'PUBLISHED' ORDER BY published_at DESC, created_at DESC`);
     const result = await statement.all<Record<string, unknown>>();
     return result.results.map(mapPost);
   } catch (error) {
@@ -1223,7 +1210,7 @@ export async function getPosts(includeDrafts = false) {
 export async function getPost(slug: string) {
   try {
     const db = await ensureDatabase();
-    const row = await db.prepare(`SELECT * FROM blog_posts WHERE slug = ? AND status = 'PUBLISHED' LIMIT 1`).bind(slug).first<Record<string, unknown>>();
+    const row = await db.prepare(`SELECT * FROM blog_posts WHERE deleted_at IS NULL AND slug = ? AND status = 'PUBLISHED' LIMIT 1`).bind(slug).first<Record<string, unknown>>();
     return row ? mapPost(row) : null;
   } catch (error) {
     if (canUsePublicFallback(error)) return postSeeds.find((item) => item.slug === slug && item.status === "PUBLISHED") ?? null;
@@ -1233,7 +1220,7 @@ export async function getPost(slug: string) {
 
 export async function getPostById(id: string) {
   const db = await ensureDatabase();
-  const row = await db.prepare(`SELECT * FROM blog_posts WHERE id = ? LIMIT 1`).bind(id).first<Record<string, unknown>>();
+  const row = await db.prepare(`SELECT * FROM blog_posts WHERE deleted_at IS NULL AND id = ? LIMIT 1`).bind(id).first<Record<string, unknown>>();
   return row ? mapPost(row) : null;
 }
 
@@ -1254,10 +1241,10 @@ export async function getTestimonials(includeHidden = false) {
 export async function getProducts(includeHidden = false) {
   try {
     const db = await ensureDatabase();
-    const result = await db.prepare(includeHidden ? `SELECT * FROM products WHERE deleted_at IS NULL ORDER BY display_order, name` : `SELECT * FROM products WHERE status = 'PUBLISHED' AND deleted_at IS NULL ORDER BY display_order, name`).all<Record<string, unknown>>();
-    return result.results.map(mapProduct);
+    const result = await db.prepare(includeHidden ? `SELECT * FROM products WHERE deleted_at IS NULL ORDER BY display_order, name` : `SELECT * FROM products WHERE status = 'PUBLISHED' AND deleted_at IS NULL AND (stock_total IS NULL OR stock_total > (SELECT COUNT(*) FROM payments WHERE item_id = products.id AND item_type = 'PRODUCT' AND status = 'VERIFIED')) ORDER BY display_order, name`).all<Record<string, unknown>>();
+    return result.results.map(mapProduct).map(item => includeHidden ? item : { ...item, dashboardContent: null });
   } catch (error) {
-    if (canUsePublicFallback(error, includeHidden)) return productSeeds.filter((item) => includeHidden || item.status === "PUBLISHED");
+    if (canUsePublicFallback(error, includeHidden)) return productSeeds.filter((item) => includeHidden || item.status === "PUBLISHED").map(item => includeHidden ? item : { ...item, dashboardContent: null });
     throw error;
   }
 }
@@ -1265,7 +1252,7 @@ export async function getProducts(includeHidden = false) {
 export async function getProduct(slug: string) {
   try {
     const db = await ensureDatabase();
-    const row = await db.prepare(`SELECT * FROM products WHERE slug = ? AND deleted_at IS NULL LIMIT 1`).bind(slug).first<Record<string, unknown>>();
+    const row = await db.prepare(`SELECT * FROM products WHERE slug = ? AND deleted_at IS NULL AND (stock_total IS NULL OR stock_total > (SELECT COUNT(*) FROM payments WHERE item_id = products.id AND item_type = 'PRODUCT' AND status = 'VERIFIED')) LIMIT 1`).bind(slug).first<Record<string, unknown>>();
     return row ? mapProduct(row) : null;
   } catch (error) {
     if (canUsePublicFallback(error)) return productSeeds.find((item) => item.slug === slug) ?? null;
@@ -1304,11 +1291,27 @@ export async function createPayment(input: PaymentInput) {
   return { id, reference };
 }
 
-export async function updatePaymentStatus(id: string, status: string, verifiedBy: string) {
+export class OutOfStock extends Error {}
+
+export async function updatePaymentStatus(id: string, status: string, verifiedBy: string, manual = false) {
   const db = await ensureDatabase();
-  const row = await db.prepare(`SELECT * FROM payments WHERE id = ? LIMIT 1`).bind(id).first<Record<string, unknown>>();
+  const work = (connection:AppDatabase) => applyPaymentStatus(connection, id, status, verifiedBy, manual);
+  return db.transaction ? db.transaction(work) : work(db);
+}
+
+async function applyPaymentStatus(db:AppDatabase, id:string, status:string, verifiedBy:string, manual:boolean) {
+  const lock = db.dialect === "postgres" ? " FOR UPDATE" : "";
+  const row = await db.prepare(`SELECT * FROM payments WHERE id = ? LIMIT 1` + lock).bind(id).first<Record<string, unknown>>();
   if (!row) throw new Error("Pago no encontrado");
   const payment = mapPayment(row);
+  if (status === "VERIFIED" && payment.status !== "VERIFIED" && payment.itemType === "PRODUCT" && payment.itemId) {
+    const product = await db.prepare(`SELECT stock_total FROM products WHERE id = ?` + lock).bind(payment.itemId).first<{stock_total:number|null}>();
+    // A provider webhook reports a payment already collected. Never drop that fact.
+    if (manual && product && product.stock_total !== null) {
+      const sold = await db.prepare(`SELECT COUNT(*) AS total FROM payments WHERE item_type = 'PRODUCT' AND item_id = ? AND status = 'VERIFIED'`).bind(payment.itemId).first<{total:number}>();
+      if (Number(sold?.total ?? 0) >= product.stock_total) throw new OutOfStock("Este producto se agotó. Revisa las existencias antes de confirmar el pago.");
+    }
+  }
   const statements = [db.prepare(`UPDATE payments SET status = ?, verified_at = CASE WHEN ? = 'VERIFIED' THEN CURRENT_TIMESTAMP ELSE verified_at END, verified_by = CASE WHEN ? = 'VERIFIED' THEN ? ELSE verified_by END, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
     .bind(status, status, status, verifiedBy, id)];
   if (status === "VERIFIED") {
@@ -1680,9 +1683,9 @@ export async function setCatalogStatus(table: "products" | "events" | "associate
   await db.prepare(`UPDATE ${table} SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`).bind(status, id).run();
 }
 
-export async function softDeleteCatalogItem(table: "products" | "events", id: string) {
+export async function softDeleteCatalogItem(table: "products" | "events" | "blog_posts" | "trainings", id: string) {
   const db = await ensureDatabase();
-  await db.prepare(`UPDATE ${table} SET status = 'HIDDEN', deleted_at = CURRENT_TIMESTAMP, slug = slug || '-deleted-' || substr(id, 1, 8), updated_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL`).bind(id).run();
+  await db.prepare(`UPDATE ${table} SET status = ?, deleted_at = CURRENT_TIMESTAMP, slug = slug || '-deleted-' || id, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL`).bind(table === 'blog_posts' ? 'ARCHIVED' : 'HIDDEN', id).run();
 }
 
 export async function createContact(input: Omit<Contact, "id" | "status" | "source" | "createdAt" | "updatedAt" | "nextFollowUp">) {
@@ -1711,7 +1714,7 @@ export async function getContacts(query = "", status = "") {
     bindings.push(status);
   }
   const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
-  const result = await db.prepare(`SELECT * FROM contacts ${where} ORDER BY created_at DESC LIMIT 100`).bind(...bindings).all<Record<string, unknown>>();
+  const result = await db.prepare(`SELECT * FROM contacts ${where} ORDER BY created_at DESC`).bind(...bindings).all<Record<string, unknown>>();
   return result.results.map(mapContact);
 }
 
@@ -1724,10 +1727,16 @@ export async function getContact(id: string) {
   return { contact: mapContact(row), notes: notes.results, activities: activities.results };
 }
 
-export async function updateContact(id: string, status: string, nextFollowUp?: string | null, note?: string) {
+export async function getSalesTeam() {
+  const db = await ensureDatabase();
+  const rows = await db.prepare(`SELECT id, email FROM users WHERE active = 1 AND role IN ('SUPERADMIN','COMERCIAL') ORDER BY email`).all<{id:string; email:string}>();
+  return rows.results;
+}
+
+export async function updateContact(id: string, status: string, nextFollowUp?: string | null, note?: string, assignee?: string) {
   const db = await ensureDatabase();
   const statements = [
-    db.prepare(`UPDATE contacts SET status = ?, next_follow_up = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`).bind(status, nextFollowUp ?? null, id),
+    db.prepare(`UPDATE contacts SET status = ?, next_follow_up = ?, assignee = NULLIF(COALESCE(?, assignee), ''), updated_at = CURRENT_TIMESTAMP WHERE id = ?`).bind(status, nextFollowUp ?? null, assignee ?? null, id),
     db.prepare(`INSERT INTO contact_activities (id, contact_id, action, metadata) VALUES (?, ?, 'status_changed', ?)`).bind(crypto.randomUUID(), id, JSON.stringify({ status })),
   ];
   if (note?.trim()) {
@@ -1744,7 +1753,7 @@ export async function getDashboardData() {
     db.prepare(`SELECT COUNT(*) AS count FROM appointments WHERE status IN ('PENDING', 'CONFIRMED')`).first<{ count: number }>(),
     db.prepare(`SELECT COUNT(*) AS count FROM payments WHERE status = 'PENDING'`).first<{ count: number }>(),
     db.prepare(`SELECT COUNT(*) AS count FROM trainings WHERE status = 'PUBLISHED' AND deleted_at IS NULL`).first<{ count: number }>(),
-    db.prepare(`SELECT COUNT(*) AS count FROM blog_posts WHERE status = 'PUBLISHED'`).first<{ count: number }>(),
+    db.prepare(`SELECT COUNT(*) AS count FROM blog_posts WHERE deleted_at IS NULL AND status = 'PUBLISHED'`).first<{ count: number }>(),
     db.prepare(`SELECT COUNT(*) AS count FROM products WHERE status = 'PUBLISHED' AND deleted_at IS NULL`).first<{ count: number }>(),
     db.prepare(`SELECT COUNT(*) AS count FROM events WHERE status = 'PUBLISHED' AND deleted_at IS NULL`).first<{ count: number }>(),
     db.prepare(`SELECT * FROM contacts ORDER BY created_at DESC LIMIT 6`).all<Record<string, unknown>>(),
@@ -1770,13 +1779,13 @@ export async function createTraining(input: TrainingInput) {
 
 export async function updateTraining(id: string, input: TrainingInput) {
   const db = await ensureDatabase();
-  await db.prepare(`UPDATE trainings SET name = ?, acronym = ?, slug = ?, short_description = ?, full_description = ?, logo = ?, hero_image = ?, resource_url = ?, dashboard_content = ?, checkout_provider = ?, checkout_url = ?, checkout_external_id = ?, price_cents = ?, currency = ?, display_order = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
+  await db.prepare(`UPDATE trainings SET name = ?, acronym = ?, slug = ?, short_description = ?, full_description = ?, logo = ?, hero_image = ?, resource_url = ?, dashboard_content = ?, checkout_provider = ?, checkout_url = ?, checkout_external_id = ?, price_cents = ?, currency = ?, display_order = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL`)
     .bind(input.name, input.acronym, input.slug, input.shortDescription, input.fullDescription, input.logo, input.heroImage ?? null, input.resourceUrl ?? null, input.dashboardContent ?? null, input.checkoutProvider, input.checkoutUrl ?? null, input.checkoutExternalId ?? null, input.priceCents, input.currency, input.displayOrder, id).run();
 }
 
 export async function setTrainingStatus(id: string, status: string) {
   const db = await ensureDatabase();
-  await db.prepare(`UPDATE trainings SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`).bind(status, id).run();
+  await db.prepare(`UPDATE trainings SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL`).bind(status, id).run();
 }
 
 export type PostInput = { title: string; slug: string; excerpt: string; content: string; category: string; image?: string | null; attachmentUrl?: string | null; author?: string | null };
@@ -1791,7 +1800,7 @@ export async function createPost(input: PostInput) {
 
 export async function updatePost(id: string, input: PostInput) {
   const db = await ensureDatabase();
-  await db.prepare(`UPDATE blog_posts SET title = ?, slug = ?, excerpt = ?, content = ?, image = ?, attachment_url = ?, author = ?, category = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
+  await db.prepare(`UPDATE blog_posts SET title = ?, slug = ?, excerpt = ?, content = ?, image = ?, attachment_url = ?, author = ?, category = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL`)
     .bind(input.title, input.slug, input.excerpt, input.content, input.image ?? null, input.attachmentUrl ?? null, input.author ?? null, input.category, id).run();
 }
 
@@ -1813,7 +1822,7 @@ export async function updateTestimonial(id: string, input: TestimonialInput) {
 
 export async function setPostStatus(id: string, status: string) {
   const db = await ensureDatabase();
-  await db.prepare(`UPDATE blog_posts SET status = ?, published_at = CASE WHEN ? = 'PUBLISHED' THEN COALESCE(published_at, date('now')) ELSE published_at END, updated_at = CURRENT_TIMESTAMP WHERE id = ?`).bind(status, status, id).run();
+  await db.prepare(`UPDATE blog_posts SET status = ?, published_at = CASE WHEN ? = 'PUBLISHED' THEN COALESCE(published_at, date('now')) ELSE published_at END, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL`).bind(status, status, id).run();
 }
 
 export async function getAdminUserByEmail(email: string) {
@@ -1868,7 +1877,9 @@ export const defaultSettings: Record<string, string> = {
   heroDescription: "Entrenamientos que integran neurociencia, aprendizaje consciente y una perspectiva conceptual inspirada en la física cuántica para convertir conocimiento en práctica.",
   ctaTitle: "El cambio comienza cuando comprendes cómo funciona tu mente.",
   ctaDescription: "Descubre el entrenamiento que mejor se adapta a tu momento actual.",
-  instagram: "",
+  instagram: "https://www.instagram.com/gimnasio_del_cerebro/",
+  telegram: "https://t.me/gimdelcerebro",
+  tiktok: "",
   facebook: "",
   youtube: "",
   openAiDefaultModel: "gpt-5.6-luna",
@@ -1881,7 +1892,7 @@ export const defaultSettings: Record<string, string> = {
   whatsappAiBusinessHours: "Atención humana según disponibilidad del equipo. La IA puede orientar en cualquier momento.",
   whatsappCurrentCampaignSlug: "super-cerebro-master-class",
   whatsappCatalogPath: "/entrenamientos",
-  neurofitnessEnabled: "true",
+  neurofitnessEnabled: "false",
   neurofitnessCampaignKey: "ccm-2026",
   neurofitnessPopupFrequency: "always",
   neurofitnessPopupDelayMs: "1400",
@@ -1896,24 +1907,13 @@ export const defaultSettings: Record<string, string> = {
   neurofitnessRewardTrainingId: "training-neurofitness-gift",
 };
 
-export async function getSettings() {
+export async function getSettings(): Promise<Record<string,string>> {
   try {
     const db = await ensureDatabase();
     const runtime = await getRuntimeValues(["WHATSAPP_NUMBER"]);
     const initialSettings = { ...defaultSettings, whatsapp: runtime.WHATSAPP_NUMBER?.trim() || defaultSettings.whatsapp };
-    const inserts = Object.entries(initialSettings).map(([key, value]) => db.prepare(`INSERT OR IGNORE INTO site_settings (key, value) VALUES (?, ?)`).bind(key, value));
-    const legacySettingMigrations = [
-      ["heroEyebrow", "Conocimiento que se convierte en acción", defaultSettings.heroEyebrow],
-      ["heroTitle", "Entrena tu cerebro. Transforma tu vida.", defaultSettings.heroTitle],
-      ["heroDescription", "Más de una década acompañando a personas en el desarrollo de una vida más consciente.", defaultSettings.heroDescription],
-      ["whatsappAiGreeting", "¡Hola! 😊 Soy el asistente de Gimnasio del Cerebro. Cuéntame qué te gustaría mejorar o sobre qué entrenamiento deseas información.", defaultSettings.whatsappAiGreeting],
-      ["whatsappAiGreeting", "¡Hola! Soy el asistente automático de Gimnasio del Cerebro. ¿Qué producto, programa, curso, neuroreto o taller te interesa? 😊", defaultSettings.whatsappAiGreeting],
-      ["neurofitnessPopupFrequency", "session", "always"],
-      ["neurofitnessPopupFrequency", "day", "always"],
-    ].map(([key, oldValue, newValue]) => db.prepare(`UPDATE site_settings SET value = ?, updated_at = CURRENT_TIMESTAMP WHERE key = ? AND value = ?`).bind(newValue, key, oldValue));
-    await db.batch([...inserts, ...legacySettingMigrations]);
     const result = await db.prepare(`SELECT key, value FROM site_settings`).all<{ key: string; value: string }>();
-    return Object.fromEntries(result.results.map((row) => [row.key, row.value]));
+    return { ...initialSettings, ...Object.fromEntries(result.results.map((row) => [row.key, row.value])) };
   } catch (error) {
     if (canUsePublicFallback(error)) {
       const runtime = await getRuntimeValues(["WHATSAPP_NUMBER"]);

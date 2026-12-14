@@ -4,6 +4,7 @@ import makeWASocket, {
   Browsers,
   BufferJSON,
   DisconnectReason,
+  fetchLatestWaWebVersion,
   initAuthCreds,
   makeCacheableSignalKeyStore,
   proto,
@@ -217,17 +218,22 @@ export async function startWhatsAppBridge({ port, applicationPort, token }) {
       closeCurrentSocket();
       const currentGeneration = generation;
       updateState({ available: true, state: recoveredSession ? "reconnecting" : "initializing", qr: null, qrExpiresAt: null, error: null, recoveredSession });
-      const { state: authState, saveCreds } = await createDatabaseAuthState(sql);
+      const [{ state: authState, saveCreds }, { version }] = await Promise.all([
+        createDatabaseAuthState(sql),
+        fetchLatestWaWebVersion({ signal: AbortSignal.timeout(6000) }),
+      ]);
       if (currentGeneration !== generation) return publicStatus();
       updateState({ state: hasLinkedWhatsAppIdentity(authState.creds) ? "connecting" : "generating_qr" });
       const nextSocket = makeWASocket({
         auth: { creds: authState.creds, keys: makeCacheableSignalKeyStore(authState.keys, logger) },
-        browser: Browsers.macOS("Gimnasio del Cerebro"),
+        browser: Browsers.macOS("Chrome"),
+        version,
         logger,
         markOnlineOnConnect: false,
         syncFullHistory: false,
         generateHighQualityLinkPreview: false,
-        shouldSyncHistoryMessage: () => false,
+        // Resolve linked-device identities without requesting full or recent chat history.
+        shouldSyncHistoryMessage: ({ syncType }) => syncType === proto.HistorySync.HistorySyncType.INITIAL_BOOTSTRAP,
         getMessage: async () => undefined,
       });
       socket = nextSocket;

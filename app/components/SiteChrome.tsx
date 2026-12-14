@@ -1,5 +1,8 @@
 "use client";
 
+import { SocialIcon } from "./SocialIcon";
+import { SocialLinks } from "./SocialLinks";
+import type { SocialProfiles } from "../../lib/site-profile";
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { ArrowUpRight, Bell, BrainCircuit, CalendarDays, ChevronDown, Menu, MessageCircle, Tag, X, Zap } from "lucide-react";
@@ -9,7 +12,6 @@ import type { Associate, PublicNotification } from "../../db/repository";
 
 type NavItem = { href: string; label: string; featured?: boolean; children?: { href: string; label: string }[] };
 const nav: NavItem[] = [
-  { href: "/reto-neurofitness", label: "Evento", featured: true },
   { href: "/", label: "Inicio" },
   { href: "/nosotros", label: "Nosotros" },
   { href: "/entrenamientos", label: "Entrenamientos", children: [{ href: "/entrenamientos/programas", label: "Programas" }, { href: "/entrenamientos/cursos", label: "Cursos" }, { href: "/entrenamientos/neuroretos", label: "Neuroretos" }, { href: "/entrenamientos/talleres", label: "Talleres" }, { href: "/eventos", label: "Eventos" }] },
@@ -88,7 +90,7 @@ export function SiteHeader({ notifications = [] }: { notifications?: PublicNotif
   );
 }
 
-export function SiteFooter({ associates = [] }: { associates?: Associate[] }) {
+export function SiteFooter({ associates = [], social = {} }: { associates?: Associate[]; social?: SocialProfiles }) {
   const year = new Date().getFullYear();
   const whatsapp = useWhatsAppNumber();
   const foundation = associates.find((associate) => associate.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().includes("fundacion nueva humanidad"));
@@ -102,17 +104,17 @@ export function SiteFooter({ associates = [] }: { associates?: Associate[] }) {
           <div className="footer-partners"><small>Organizaciones vinculadas</small><div>{foundation ? <a className="footer-partner footer-partner--foundation" href={foundation.url} target="_blank" rel="noreferrer">{foundation.image ? <img src={foundation.image} alt="Fundación Nueva Humanidad" width={150} height={150} /> : <span className="footer-partner__monogram">FNH</span>}<span>Fundación<br />Nueva Humanidad</span><ArrowUpRight size={13} /></a> : <span className="footer-partner"><span className="footer-partner__monogram">FNH</span><span>Fundación<br />Nueva Humanidad</span></span>}<a className="footer-partner footer-partner--kiryus" href={kiryus?.url || "https://www.comunidadkiryus.org/"} target="_blank" rel="noreferrer"><img src={kiryus?.image || "/logos/kiryus-official-v2.png"} alt="Kiryus" width={150} height={150} /><span>Comunidad<br />Kiryus</span><ArrowUpRight size={13} /></a></div></div>
         </div>
         <div><h3>Navegación</h3>{nav.filter((item) => ["/", "/nosotros", "/productos", "/asociados"].includes(item.href)).map((item) => <a href={item.href} key={item.href}>{item.label}</a>)}</div>
-        <div><h3>Entrenamientos</h3><a href="/entrenamientos/programas">Programas</a><a href="/entrenamientos/cursos">Cursos</a><a href="/entrenamientos/neuroretos">Neuroretos</a><a href="/entrenamientos/talleres">Talleres</a></div>
-        <div><h3>Contacto</h3><a href={whatsappUrl("Hola, quisiera recibir información sobre los entrenamientos de Gimnasio del Cerebro.", whatsapp)} target="_blank" rel="noreferrer">{formatWhatsAppNumber(whatsapp)}</a><a href="/contacto">Enviar una consulta</a><a href="/agenda">Agendar una cita</a><a href="/privacidad">Privacidad</a><a href="/terminos">Términos</a><a href="/cookies">Cookies</a></div>
+        <div><h3>Entrenamientos</h3><a href="/entrenamientos/programas">Programas</a><a href="/entrenamientos/cursos">Cursos</a><a href="/entrenamientos/neuroretos">Neuroretos</a><a href="/entrenamientos/talleres">Talleres</a><a href="/eventos">Eventos</a></div>
+        <div><h3>Conectar</h3><SocialLinks profiles={social} whatsapp={whatsapp} /><a href={whatsappUrl("Hola, quisiera recibir información sobre los entrenamientos de Gimnasio del Cerebro.", whatsapp)} target="_blank" rel="noreferrer">{formatWhatsAppNumber(whatsapp)}</a>{social.contactEmail && <a href={"mailto:" + social.contactEmail}>{social.contactEmail}</a>}<a href="/contacto">Enviar una consulta</a><a href="/agenda">Agendar una cita</a><a href="/privacidad">Privacidad</a><a href="/terminos">Términos</a><a href="/cookies">Cookies</a></div>
       </div>
-      <div className="shell footer-bottom"><span>© {year} Gimnasio del Cerebro</span><span>Conocimiento · Desarrollo humano · Tecnología</span><a href="/login">Ingresar</a></div>
+      <div className="shell footer-bottom"><span>© {year} {social.siteName || "Gimnasio del Cerebro"}</span><span>Conocimiento · Desarrollo humano · Tecnología</span><a href="/login">Ingresar</a></div>
     </footer>
   );
 }
 
 export function WhatsAppFloat() {
   const whatsapp = useWhatsAppNumber();
-  return <a className="whatsapp-float" href={whatsappUrl("Hola, visité la web de Gimnasio del Cerebro y quisiera recibir más información.", whatsapp)} target="_blank" rel="noreferrer" aria-label="Consultar por WhatsApp"><MessageCircle /></a>;
+  return <a className="whatsapp-float" href={whatsappUrl("Hola, visité la web de Gimnasio del Cerebro y quisiera recibir más información.", whatsapp)} target="_blank" rel="noreferrer" aria-label="Consultar por WhatsApp"><SocialIcon network="whatsapp" size={28}/></a>;
 }
 
 export function SectionEyebrow({ children }: { children: React.ReactNode }) {

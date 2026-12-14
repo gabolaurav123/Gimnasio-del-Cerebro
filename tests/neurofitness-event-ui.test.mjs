@@ -4,14 +4,17 @@ import test from "node:test";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
-test("el evento es visible en la navegación principal y móvil", async () => {
+test("el reto finalizado se retira de la navegación, el aviso, las búsquedas y las altas", async () => {
   const chrome = await read("../app/components/SiteChrome.tsx");
-  const styles = await read("../app/globals.css");
-  assert.match(chrome, /href: "\/reto-neurofitness", label: "Evento", featured: true/);
-  assert.match(chrome, /nav-event-link/);
-  assert.match(styles, /\.desktop-nav \.nav-event-link/);
-  assert.match(styles, /\.mobile-menu \.nav-event-link/);
-  assert.ok(chrome.indexOf('label: "Evento"') < chrome.indexOf('label: "Inicio"'), "Evento debe aparecer antes de Inicio");
+  const shell = await read("../app/components/PublicShell.tsx");
+  const sitemap = await read("../app/sitemap.ts");
+  assert.doesNotMatch(chrome + shell + sitemap, /reto-neurofitness|NeurofitnessPopup/);
+  for (const path of ["page.tsx","ranking/page.tsx"]) {
+    assert.match(await read("../app/reto-neurofitness/" + path), /redirect\("\/eventos"\)/);
+  }
+  assert.match(await read("../app/api/neurofitness/start/route.ts"), /status: 410/);
+  assert.match(await read("../app/api/neurofitness/leaderboard/route.ts"), /status: 410/);
+  assert.match(await read("../app/admin/reto-neurofitness/page.tsx"), /requireAdminRole/);
 });
 
 test("el reto explica cada etapa y no repite métricas inválidas", async () => {

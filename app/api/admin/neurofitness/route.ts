@@ -28,6 +28,7 @@ export async function PATCH(request: Request) {
   if (!(await requestIsAdmin(request, ["SUPERADMIN"]))) return Response.json({ error: "No autorizado" }, { status: 401 });
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Revisa los datos de la campaña." }, { status: 400 });
+  if (parsed.data.enabled) return Response.json({ error: "Esta campaña finalizó." }, { status: 410 });
   if (parsed.data.rewardTrainingId) {
     const trainingExists = (await getTrainings(true)).some((training) => training.id === parsed.data.rewardTrainingId);
     if (!trainingExists) return Response.json({ error: "El entrenamiento de regalo seleccionado ya no existe." }, { status: 400 });

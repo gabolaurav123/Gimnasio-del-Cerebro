@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import "./visit-tracker.css";
+import { VisitTracker } from "./components/VisitTracker";
 import "./neurofitness.css";
 import { getSiteOrigin } from "../lib/site-url";
 
@@ -46,6 +48,7 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
         {children}
+        <VisitTracker />
       </body>
     </html>
   );

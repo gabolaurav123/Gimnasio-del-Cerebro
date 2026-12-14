@@ -1,3 +1,4 @@
+import { hasStock } from "../../../../db/inventory";
 import { z } from "zod";
 import { getCustomerById } from "../../../../db/customer-repository";
 import { createPayment, getDatabase, updatePaymentStatus } from "../../../../db/repository";
@@ -18,6 +19,7 @@ export async function POST(request: Request) {
   const db = await getDatabase();
   const table = parsed.data.itemType === "PRODUCT" ? "products" : "trainings";
   const row = await db.prepare(`SELECT id, name, checkout_provider, checkout_url, checkout_external_id, price_cents, currency FROM ${table} WHERE id = ? AND status = 'PUBLISHED' AND deleted_at IS NULL LIMIT 1`).bind(parsed.data.itemId).first<{ id: string; name: string; checkout_provider: string; checkout_url: string | null; checkout_external_id: string | null; price_cents: number; currency: string }>();
+  if (table === "products" && !await hasStock(parsed.data.itemId)) return Response.json({error:"Este producto se agotó."},{status:409});
   const stripePriceConfigured = row?.checkout_provider === "STRIPE" && /^price_[A-Za-z0-9]+$/.test(row.checkout_external_id || "");
   if (!row || !["STRIPE", "HOTMART"].includes(row.checkout_provider) || (!row.checkout_url && !stripePriceConfigured)) return Response.json({ error: "El método de pago todavía no está disponible." }, { status: 409 });
   const customer = session ? await getCustomerById(session.customerId) : null;

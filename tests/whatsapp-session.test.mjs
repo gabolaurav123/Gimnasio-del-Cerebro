@@ -21,7 +21,9 @@ test("startup uses saved identity and reconnect preserves credentials", async ()
   assert.match(reconnect, /if \(connectPromise\) return connectPromise;\s*closeCurrentSocket\(\)/);
   assert.match(reconnect, /return connect\(true\)/);
   assert.doesNotMatch(reconnect, /logout|clearPersistedSession|DELETE/);
-  assert.match(source, /await createDatabaseAuthState\(sql\);\s*if \(currentGeneration !== generation\) return publicStatus\(\)/);
+  assert.match(source, /createDatabaseAuthState\(sql\),\s*fetchLatestWaWebVersion[\s\S]*?if \(currentGeneration !== generation\) return publicStatus\(\)/);
+  assert.match(source, /version,\s*logger/);
+  assert.match(source, /HistorySyncType\.INITIAL_BOOTSTRAP/);
   assert.match(source, /nextSocket\.ev\.on\("creds.update", async \(\) => \{\s*if \(currentGeneration !== generation\) return/);
   assert.match(source, /nextSocket\.ev\.on\("messages.upsert", async \(\{ messages, type \}\) => \{\s*if \(currentGeneration !== generation\) return/);
 });

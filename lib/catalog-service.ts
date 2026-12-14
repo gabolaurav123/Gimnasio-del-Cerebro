@@ -58,7 +58,7 @@ function productItem(product: Product, origin: string): WhatsAppCatalogItem {
     name: product.name,
     slug: product.slug,
     description: product.description,
-    details: product.dashboardContent || "",
+    details: product.discountLabel || "",
     price: product.priceCents > 0 ? money(product.priceCents, product.currency) : product.priceLabel,
     checkoutProvider: product.checkoutProvider,
     acquisitionUrl: `${origin}${productCatalogActionPath(product.slug)}`,

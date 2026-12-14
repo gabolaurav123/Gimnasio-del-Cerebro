@@ -1605,3 +1605,7 @@ em { color: var(--blue-600); font-style: normal; }
   .catalog-guidance { padding: 24px; }
   .catalog-guidance .button { width: 100%; }
 }
+
+.site-footer .gym-social {display:grid;gap:.4rem;margin-bottom:1rem}
+.site-footer .gym-social a {display:inline-flex;align-items:center;gap:9px;min-height:32px;width:fit-content;margin:0}
+.site-footer .gym-social a svg:last-child {opacity:.7}

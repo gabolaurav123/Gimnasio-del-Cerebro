@@ -9,7 +9,7 @@ export const trainingCategories = [
 
 export type TrainingCategoryKey = (typeof trainingCategories)[number]["key"];
 
-const programAcronyms = new Set(["NFA", "NTR", "BFT", "NTM", "ALP", "NCO"]);
+const programAcronyms = new Set(["NFA", "NTR", "BFT", "NTM", "ALP", "NCO", "PROGRAMA"]);
 
 export function trainingBelongsTo(training: Training, category: TrainingCategoryKey) {
   if (category === "programas") return programAcronyms.has(training.acronym);

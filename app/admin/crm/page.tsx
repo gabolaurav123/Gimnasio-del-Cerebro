@@ -1,7 +1,10 @@
-import { getAppointments, getContacts } from "../../../db/repository";
-import { getAppointmentBlocks } from "../../../db/scheduling";
+import { getContacts, getSalesTeam } from "../../../db/repository";
 import { requireAdminRole } from "../../../lib/admin-access";
 import { CrmTable } from "../../components/AdminUI";
-import { AppointmentBlockManager, AppointmentTable } from "../../components/BusinessManager";
 
-export default async function CrmPage() { await requireAdminRole(["SUPERADMIN", "COMERCIAL"]); const [contacts, appointments, blocks] = await Promise.all([getContacts(), getAppointments(), getAppointmentBlocks()]); return <><div className="admin-page-heading"><div><span>Relaciones y seguimiento</span><h1>Contactos y citas pendientes</h1><p>Todo lo enviado desde Contacto y Agenda tu cita aparece aquí automáticamente.</p></div></div><section className="admin-card admin-card--flush"><div className="admin-card__heading admin-card__heading--padded"><div><h2>Citas solicitadas</h2><p>Confirma, completa o cancela las solicitudes recibidas.</p></div></div><AppointmentTable appointments={appointments} /></section><section className="admin-card admin-card--flush"><div className="admin-card__heading admin-card__heading--padded"><div><h2>Disponibilidad y turnos bloqueados</h2><p>Los turnos ocupados se cierran automáticamente. Desde aquí puedes bloquear o reabrir rangos manualmente.</p></div></div><AppointmentBlockManager blocks={blocks} /></section><section className="admin-card admin-card--flush"><div className="admin-card__heading admin-card__heading--padded"><div><h2>Consultas recibidas</h2><p>Mensajes enviados desde el formulario de contacto.</p></div></div><CrmTable contacts={contacts} /></section></>; }
+export default async function CrmPage() {
+  await requireAdminRole(["SUPERADMIN", "COMERCIAL"]);
+  const [contacts, team] = await Promise.all([getContacts(), getSalesTeam()]);
+  return <><div className="admin-page-heading"><div><span>Mi jornada</span><h1>Contactos</h1><p>Abre una consulta para asignar un responsable, anotar el avance y programar el próximo contacto.</p></div><a className="button button--primary" href="/admin/agenda">Ver citas</a></div>
+    <section className="admin-card admin-card--flush"><CrmTable contacts={contacts} team={team} /></section></>;
+}

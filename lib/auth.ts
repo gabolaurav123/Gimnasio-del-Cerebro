@@ -22,19 +22,20 @@ function bytesToHex(bytes: ArrayBuffer) {
   return [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function encodePayload(payload: AdminSession) {
+type Ticket = AdminSession & { stamp: string };
+function encodePayload(payload: Ticket) {
   const bytes = new TextEncoder().encode(JSON.stringify(payload));
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
-function decodePayload(encoded: string): AdminSession | null {
+function decodePayload(encoded: string): Ticket | null {
   try {
     const normalized = encoded.replace(/-/g, "+").replace(/_/g, "/");
     const binary = atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "="));
     const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-    return JSON.parse(new TextDecoder().decode(bytes)) as AdminSession;
+    return JSON.parse(new TextDecoder().decode(bytes)) as Ticket;
   } catch {
     return null;
   }
@@ -57,7 +58,8 @@ export async function authenticate(email: string, password: string) {
   if (signingSecret.length < 32) return null;
   const user = await getAdminUserByEmail(email);
   if (!user?.active || !(await bcrypt.compare(password, user.passwordHash))) return null;
-  const payload: AdminSession = { userId: user.id, email: user.email, role: user.role, expires: Date.now() + SESSION_TTL_SECONDS * 1000 };
+  const stamp = await signature(JSON.stringify([user.id, user.email, user.role, user.passwordHash]), signingSecret);
+  const payload: Ticket = { stamp, userId: user.id, email: user.email, role: user.role, expires: Date.now() + SESSION_TTL_SECONDS * 1000 };
   const encoded = encodePayload(payload);
   return `${encoded}.${await signature(encoded, signingSecret)}`;
 }
@@ -75,7 +77,9 @@ export async function verifySession(token?: string | null): Promise<AdminSession
   const payload = decodePayload(encoded);
   if (!payload || payload.expires < Date.now() || !payload.userId) return null;
   const user = await getAdminUserById(payload.userId);
-  if (!user?.active) return null;
+  if (!user?.active || typeof payload.stamp !== "string") return null;
+  const stamp = await signature(JSON.stringify([user.id, user.email, user.role, user.passwordHash]), signingSecret);
+  if (!constantTimeEqual(stamp, payload.stamp)) return null;
   return { userId: user.id, email: user.email, role: user.role, expires: payload.expires };
 }
 
