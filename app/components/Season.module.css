@@ -1,99 +1,138 @@
-/* A trace of cool light continues through the public header and footer. */
-.circuit,.goodwill,.galaxy{pointer-events:none;user-select:none;}
-.circuit {
-  position:absolute;left:0;right:0;bottom:-12px;display:flex;align-items:center;justify-content:center; gap:2px;
-  color:#76d6ff; height:24px;
+/* Public winter scene. These images load only while the calendar mounts the scene. */
+.circuit, .goodwill, .galaxy {
+  pointer-events:none;
+  user-select:none;
 }
-.circuit::before,.circuit::after { content:""; height:1px;flex:1; background:linear-gradient(to right,transparent,#77d5ff9e); }
-.circuit::after { transform:rotate(180deg); }
-.signal { width:min(31%,280px);height:auto;flex:none;overflow:visible; }
-.signal:last-child {transform:scaleX(-1);}
-.circuit .signal { width:min(25%,185px); }
-.emblem { width:24px; color:#b5e9ff; filter:drop-shadow(0 0 5px #409cff); }
-:global(.site-header--scrolled) .circuit,:global(.site-header--solid) .circuit {color:#2984c4;}
-:global(.site-header--scrolled) .emblem,:global(.site-header--solid) .emblem {color:#197bc0;filter:none;}
-.galaxy {position:absolute;inset:0; overflow:hidden; z-index:1; }
-.aurora { position:absolute;inset:0;
-  background: radial-gradient(ellipse at 96% 81%,#07499599,transparent 24%),
-    radial-gradient(ellipse 57% 22% at 69% -10%, #76fff77a, #1166e14d 55%,transparent 100%),
-    radial-gradient(ellipse 58% 14% at 12% 0%,#4164d844, transparent);
+.circuit {
+  position:absolute;
+  inset:auto 0 -14px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:4px;
+  height:28px;
+  color:#c7e7ff;
+}
+.circuit::before,.circuit::after {
+  content:"";
+  height:1px;
+  flex:1;
+  background:linear-gradient(to right,transparent,#88caff99 60%,#ffdc91);
+}
+.circuit::after {transform:rotate(180deg)}
+.signal {width:min(25%,230px); height:auto; flex:none; overflow:visible}
+.signal:last-child {transform:scaleX(-1)}
+.emblem {width:28px; color:#ffe2a0; filter:drop-shadow(0 0 5px #6299e2)}
+:global(.site-header--scrolled) .circuit,:global(.site-header--solid) .circuit {color:#2880b6}
+:global(.site-header--scrolled) .emblem,:global(.site-header--solid) .emblem {color:#186099;filter:drop-shadow(0 1px 2px white)}
+.dot {animation:beacon 3s ease-in-out alternate infinite}
+.galaxy {position:absolute;inset:0;overflow:hidden;z-index:1}
+.aurora {
+  position:absolute;
+  inset:0;
+  background:radial-gradient(ellipse at 91% 89%,#01172dde 1%,#04182aa6 19%,transparent 38%),
+    radial-gradient(ellipse 50% 24% at 70% -10%,#7eebff88,#1155ad40 55%,transparent),
+    radial-gradient(ellipse 39% 14% at 14% 0%,#1155ad66,transparent);
 }
 .greeting {
-  display:flex;gap:13px;align-items:center;
-  color:#f5e2ab;position:absolute;top:clamp(26px,4.6vh,48px);left:max(24px,calc((100% - 1180px)/2));
-  text-transform:uppercase;font-weight:600;letter-spacing:.23em;
-  font-size:clamp(14px,1.32vw,20px);line-height:1.1;
-  text-shadow:0 0 18px #ffa53955;
+  position:absolute;
+  left:max(24px,calc((100% - 1180px)/2));
+  top:clamp(19px,2.6vh,36px);
+  display:flex;
+  align-items:center;
+  gap:15px;
+  font:400 clamp(38px,3vw,52px)/1.34 var(--gdc-script);
+  color:#ffde91;
+  text-shadow:0 2px 15px #ffc07142;
 }
-.greeting svg {width:1.95em;height:1.95em;filter:drop-shadow(0 0 7px #f7bc6c99);}
-.greeting span {width:clamp(52px,9vw,180px);height:1px;background:linear-gradient(90deg,#ffdba8,transparent);position:relative;}
-.greeting span::before {content:"";background:#ffeaac;position:absolute;left:0;top:-2px;width:5px;aspect-ratio:1;border-radius:50%;box-shadow:0 0 8px #ffdf52;}
-.tree {
-  width:clamp(204px,20vw,312px);height:auto;position:absolute;
-  right:max(3.5%,calc((100% - 1510px)/2)); bottom:12%;
-  filter:drop-shadow(0 3px 14px #012559);
+.greeting svg {width:.81em;height:.81em;filter:drop-shadow(0 0 8px #ffc06680)}
+.greeting span {width:clamp(54px,7.4vw,140px);height:1px;background:linear-gradient(90deg,#f9ce85,transparent);position:relative}
+.greeting span::before {content:"";background:#fff5be;position:absolute;left:0;top:-2px;width:5px;aspect-ratio:1;transform:rotate(45deg);box-shadow:0 0 8px #ffdf52}
+.fir {
+  position:absolute;
+  bottom:6.4%;
+  right:max(2.9%,calc((100% - 1790px)/2));
+  width:clamp(225px,min(26vw,43svh),496px);
+  aspect-ratio:2/3;
+  background:url("/images/navidad-abeto.webp") center/contain no-repeat;
+  isolation:isolate;
+  filter:drop-shadow(0 8px 22px #010e225c);
 }
-.dot,.node,.spark,.beacon { animation:pulse 3.7s ease-in-out alternate infinite; }
-.node{animation-duration:2.8s;}
-.spark{animation-name:flicker;}
-.beacon{filter:drop-shadow(0 0 5px #ffda91);}
-.comet { animation:run 6s linear infinite; }
-.sky {position:absolute;inset:0;overflow:hidden; mask-image:linear-gradient(90deg,#0004,transparent 14% 29%,#000c 52%,#0003 66%,#000 83%);}
-.sky i { position:absolute; height:2px;width:2px; background:#fff; box-shadow:0 0 6px #b5ebff; border-radius:50%; animation:snowfall 11s linear infinite; }
-.sky i:nth-child(4n) {width:5px;height:5px;filter:blur(.8px);}
-.sky i:nth-child(5n) {width:3px;height:3px;}
-.sky svg {position:absolute;width:25px;color:#c9f1ff;filter:drop-shadow(0 0 4px #2986ef);animation:float 12s ease-in-out infinite alternate;}
-.sky svg:nth-of-type(1){left:49%;top:9%;width:29px;}
-.sky svg:nth-of-type(2){right:5%;top:17%;animation-delay:-4s;width:33px;}
-.sky svg:nth-of-type(3){left:57%;top:52%;animation-delay:-10s;width:17px;}
-.sky svg:nth-of-type(4){right:28%;top:3%;animation-delay:-8s;width:18px;}
-.sky svg:nth-of-type(5){right:29%;top:79%;animation-delay:-3s;width:27px;}
-.goodwill { color:#83c5f5;width:min(1180px,calc(100% - 48px));margin:auto auto 57px;display:flex;align-items:center;gap:24px;justify-content:center;}
-.goodwill>div {color:#dcefff;display:flex;align-items:center;gap:14px;font-size:15px;font-weight:600;line-height:1.5;letter-spacing:.01em;}
-.goodwill>div svg {width:32px;color:#ffdc94;flex:none;}
-.goodwill .signal {width:min(26%,280px);}
-@keyframes pulse {from{opacity:.56;}to{opacity:1;}}
-@keyframes flicker {0%,45%{opacity:.08}77%{opacity:.98}100%{opacity:.45}}
-@keyframes run {to{stroke-dashoffset:-956;}}
-@keyframes float {from{transform:translate(-8px,-12px) rotate(-8deg);opacity:.3;}to{transform:translate(7px,45px) rotate(80deg);opacity:.85;}}
-@keyframes snowfall {0% {opacity:0;transform:translate(0,-44px)}30%{opacity:.88}72%{opacity:.62}100%{opacity:0;transform:translate(-31px,95px)}}
-@media (min-width:821px) and (max-width:1080px){
-  .tree{right:3%;bottom:18%;width:21vw;}
-  .greeting{top:24px;}
-  .aurora { background:linear-gradient(90deg,#02142940 45%,transparent 76%), radial-gradient(ellipse at 93% 78%,#07499588,transparent 25%); }
-  .galaxy + :global(.hero__content) h1 {text-shadow:0 2px 12px #061423;}
+.fir::before {
+  content:"";position:absolute;inset:82% -22% -6%; z-index:-1;
+  background:radial-gradient(ellipse,#adceff70 1%,#3289e845 35%,transparent 70%);
 }
-@media(max-width:820px) {
-  .tree{top:23px; right:2%;width:clamp(110px,23vw,161px);bottom:auto;}
-  .sky{mask-image:linear-gradient(#000 10%,#0005 30%,transparent 68%);}
-  .greeting{top:34px;font-size:14px;letter-spacing:.16em;gap:9px;}
-  .greeting span{width:48px;}
-  .aurora{background:radial-gradient(ellipse at 95% 11%,#00275388,transparent 27%),linear-gradient(175deg,#123b755e,transparent 20%);}
+.fir i {
+  position:absolute;
+  width:3.3%;
+  aspect-ratio:1;
+  transform:translate(-50%,-50%);
+  animation:gleam ease-in-out infinite;
+  background:radial-gradient(closest-side,#fffcec,#ffdc85 24%,#ffb13461 49%,transparent);
+}
+.fir i::after {content:"";position:absolute;inset:0;background:#fff6ce;clip-path:polygon(50% 0,56% 44%,100% 50%,56% 56%,50% 100%,44% 56%,0 50%,44% 44%)}
+.fir i:first-child {width:20%;mix-blend-mode:screen;opacity:.84}
+.sky {position:absolute;inset:0;overflow:hidden;mask-image:linear-gradient(90deg,#0006,transparent 13% 29%,#000c 51%,#0003 65%,black 83%)}
+.sky i {position:absolute;height:2px;width:2px;background:white;box-shadow:0 0 6px #b5ebff;border-radius:50%;animation:snowfall 11s linear infinite}
+.sky i:nth-child(4n){width:5px;height:5px;filter:blur(.8px)}
+.sky i:nth-child(5n){width:3px;height:3px}
+.sky svg {position:absolute;width:25px;color:#d7edff;filter:drop-shadow(0 0 4px #2986ef);animation:float 12s ease-in-out infinite alternate}
+.sky svg:nth-of-type(1){left:48%;top:9%;width:33px}
+.sky svg:nth-of-type(2){right:3%;top:10%;animation-delay:-4s;width:41px}
+.sky svg:nth-of-type(3){left:53%;top:57%;animation-delay:-10s;width:21px}
+.sky svg:nth-of-type(4){right:28%;top:3%;animation-delay:-8s;width:19px}
+.sky svg:nth-of-type(5){right:29%;top:78%;animation-delay:-3s;width:27px}
+
+.goodwill {color:#83c5f5;width:min(1180px,calc(100% - 48px));margin:auto auto 65px;display:flex;align-items:center;gap:28px;justify-content:center}
+.goodwill>div {display:grid;text-align:center;gap:8px;line-height:1.15}
+.goodwill span {font:400 clamp(43px,5vw,74px)/1.2 var(--gdc-script); color:#ffdc94}
+.goodwill small {font-size:11px;font-weight:600;text-transform:uppercase;color:#cddaeb;letter-spacing:.18em}
+@keyframes beacon {from{opacity:.45}to{opacity:1}}
+@keyframes gleam {0%,100%{opacity:.04;scale:.7}52%{opacity:.28;scale:1}68%{opacity:.93;scale:1.4}}
+@keyframes float {from{transform:translate(-8px,-12px) rotate(-8deg);opacity:.35}to{transform:translate(7px,45px) rotate(80deg);opacity:.87}}
+@keyframes snowfall {0%{opacity:0;transform:translate(0,-44px)}30%{opacity:.88}72%{opacity:.62}100%{opacity:0;transform:translate(-31px,95px)}}
+
+@media(min-width:821px) and (max-width:1080px){
+  .fir{width:25vw;bottom:17%;right:2.5%}
+  .greeting{top:21px}
+  .galaxy + :global(.hero__content) h1{text-shadow:0 2px 12px #061423}
+}
+@media(min-width:1081px) and (max-height:790px){
+  .fir{bottom:10%;width:min(25vw,43svh,307px);right:4%}
+}
+@media(max-width:820px){
+  .fir{top:16px;right:1.5%;width:clamp(118px,min(25vw,20svh),188px);bottom:auto}
+  .sky{mask-image:linear-gradient(black 10%,#0004 25%,transparent 42%)}
+  .greeting{top:32px;font-size:35px;gap:9px}
+  .greeting span{width:44px}
+  .aurora{background:radial-gradient(ellipse at 95% 11%,#011b40b0,transparent 32%),linear-gradient(175deg,#123b755e,transparent 20%)}
+  .galaxy + :global(.hero__content) {padding-top:clamp(196px,28svh,248px)}
   .galaxy + :global(.hero__content)::before {
-    content:"";position:absolute;inset:-48px -30px 0;z-index:-1;pointer-events:none;
+    content:"";position:absolute;inset:calc(clamp(196px,28svh,248px) - 48px) -30px 0;z-index:-1;pointer-events:none;
     background:linear-gradient(transparent,#0413268c 55px,#0413264d 140px,transparent 270px);
   }
-  .galaxy + :global(.hero__content) :global(.eyebrow) {color:#c1e2ff;text-shadow:0 1px 5px #021322;}
-  .sky svg:nth-of-type(2){top:45%;width:18px;right:8%;}
-  .sky svg:nth-of-type(4){left:7%;top:20%;}
-  .sky svg:nth-of-type(5){display:none;}
-  .goodwill .signal{width:16%;}
-  .goodwill{gap:12px;}
+  .galaxy + :global(.hero__content) :global(.eyebrow){color:#c1e2ff;text-shadow:0 1px 5px #021322}
+  .sky svg:nth-of-type(2){top:45%;width:18px;right:8%}
+  .sky svg:nth-of-type(4){left:7%;top:20%}
+  .sky svg:nth-of-type(5){display:none}
+  .goodwill .signal{width:16%}
+  .goodwill{gap:12px}
 }
-@media(max-width:590px) {
-  .circuit .signal{width:29%;}
-  .emblem{width:20px;}
-  .greeting{top:27px;left:20px;font-size:12px;}
-  .greeting span{display:none;}
-  .sky svg:nth-of-type(1){left:54%;top:7%;width:16px;}
-  .tree{top:16px;right:2%;width:clamp(91px,28vw,137px);}
-  .goodwill{margin-bottom:40px;}
-  .goodwill .signal{display:none;}
-  .goodwill>div{font-size:15px;justify-content:center;}
+@media(max-width:590px){
+  .circuit .signal{width:29%}
+  .emblem{width:22px}
+  .greeting{top:26px;left:18px;font-size:clamp(28px,7.7vw,37px)}
+  .greeting span{display:none}
+  .sky svg:nth-of-type(1){left:12%;top:18%;width:18px}
+  .fir{top:13px;right:1.5%;width:clamp(94px,min(29vw,14svh),138px)}
+  .goodwill{margin-bottom:44px}
+  .goodwill .signal{width:12%}
+  .goodwill small{font-size:9px}
 }
-@media(max-width:359px) { .tree{width:77px;}.greeting{font-size:10px;left:14px;} }
-@media(prefers-reduced-motion:reduce) {
-  .dot,.node,.spark,.beacon,.comet,.sky svg,.sky i{animation:none;}
-  .sky svg,.sky i{opacity:.52;}
+@media(max-width:359px){.fir{width:89px}.greeting{left:13px;font-size:25px}.goodwill .signal{display:none}}
+@media(prefers-reduced-motion:reduce){
+  .dot,.sky svg,.sky i,.fir i{animation:none}
+  .sky svg,.sky i{opacity:.52}
+  .fir i{opacity:.24}
 }
-@media print { .circuit,.galaxy,.goodwill {display:none;} }
+@media print{.circuit,.galaxy,.goodwill{display:none}}

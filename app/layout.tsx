@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import "./navidad.css";
 import "./visit-tracker.css";
 import { VisitTracker } from "./components/VisitTracker";
 import "./neurofitness.css";

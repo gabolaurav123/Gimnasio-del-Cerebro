@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 140" preserveAspectRatio="none" fill="#f5f9ff">
+  <defs>
+    <path id="fir" d="M0-108l-10 25 5-2-12 18 9-3-13 18 11-3-15 18 12-3-18 20 12-2-17 19 32-5v14h8V-8l32 5-17-19 12 2-18-20 12 3-15-18 11 3L8-70l9 3L5-85l5 2Z"/>
+    <g id="grove">
+    <use href="#fir" transform="translate(0 100) scale(0.5459999999999999 0.63)"/>
+<use href="#fir" transform="translate(37 106) scale(0.7644 0.882)"/>
+<use href="#fir" transform="translate(66 109) scale(0.3822 0.441)"/>
+<use href="#fir" transform="translate(88 107) scale(0.5226000000000001 0.6030000000000001)"/>
+<use href="#fir" transform="translate(109 104) scale(0.3042 0.35100000000000003)"/>
+<use href="#fir" transform="translate(136 105) scale(0.6552 0.756)"/>
+<use href="#fir" transform="translate(171 111) scale(0.39 0.45)"/>
+<use href="#fir" transform="translate(209 117) scale(0.5148 0.5940000000000001)"/>
+<use href="#fir" transform="translate(241 121) scale(0.35100000000000003 0.405)"/>
+<use href="#fir" transform="translate(265 120) scale(0.195 0.225)"/>
+<use href="#fir" transform="translate(285 117) scale(0.3666 0.423)"/>
+<use href="#fir" transform="translate(310 117) scale(0.2574 0.29700000000000004)"/>
+<use href="#fir" transform="translate(343 121) scale(0.31200000000000006 0.36000000000000004)"/>
+    </g>
+  </defs>
+  <g opacity=".17">
+    <path d="M0 61C137 102 254 80 378 108S675 87 865 108 1270 61 1440 47V140H0Z"/>
+    <use href="#grove" transform="translate(66 4) scale(1.37 .95)"/><use href="#grove" transform="translate(1390 -7) scale(-1.12 .9)"/>
+  </g>
+  <g opacity=".54">
+    <path d="M0 84C173 97 253 117 423 117S672 130 787 115 1113 123 1440 88V140H0Z"/>
+    <use href="#grove" transform="translate(1438 10) scale(-1 .95)"/><use href="#grove" transform="translate(0 11) scale(.9 .9)"/>
+  </g>
+  <path d="M0 99Q136 87 257 114T579 131Q782 145 999 127T1440 95V140H0Z"/>
+  <use href="#grove" transform="translate(-2 25) scale(.68 .78)"/><use href="#grove" transform="translate(1444 35) scale(-.62 .72)"/>
+</svg>
