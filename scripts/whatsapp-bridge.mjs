@@ -192,7 +192,7 @@ export async function startWhatsAppBridge({ port, applicationPort, token }) {
       const response = await fetch(`http://127.0.0.1:${applicationPort}/api/internal/whatsapp/inbound`, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-        body: JSON.stringify({ providerMessageId, jid: remoteJid, phoneNumber: normalizePhoneFromJid(remoteJid), contactName: String(message.pushName || ""), content, receivedAt }),
+        body: JSON.stringify({ providerMessageId, jid: remoteJid, phoneNumber: normalizePhoneFromJid(remoteJid), senderJid: [remoteJid, message.key?.remoteJidAlt, message.key?.participantAlt].find(s => /^\d+(?::\d+)?@s\.whatsapp\.net$/.test(s)), contactName: String(message.pushName || ""), content, receivedAt }),
         signal: AbortSignal.timeout(65_000),
       });
       if (!response.ok) serviceLog("inbound_processing_error", { status: response.status });

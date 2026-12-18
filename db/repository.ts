@@ -1633,6 +1633,7 @@ export async function createAppointment(input: Omit<Appointment, "id" | "status"
     if (message.includes("unique") || message.includes("constraint")) throw new AppointmentUnavailableError("Horario no disponible");
     throw error;
   }
+  await syncDirectory("Cita",id,input);
   return id;
 }
 
@@ -1697,7 +1698,16 @@ export async function createContact(input: Omit<Contact, "id" | "status" | "sour
     db.prepare(`INSERT INTO contact_activities (id, contact_id, action, metadata) VALUES (?, ?, 'contact_created', ?)`)
       .bind(crypto.randomUUID(), id, JSON.stringify({ source: "website_contact" })),
   ]);
+  await syncDirectory("Web",id,input);
   return id;
+}
+
+async function syncDirectory(channel:string,id:string,input:{name:string;email:string;phone:string;country:string;trainingInterest?:string|null}) {
+  try {
+    const { getDirectorySql } = await import("./runtime");
+    const { ingest } = await import("../lib/inbox/intake.mjs");
+    await ingest(await getDirectorySql(),{channel,record:id,data:{...input,notes:input.trainingInterest || ""}});
+  } catch { console.warn("contact_sync_pending"); }
 }
 
 export async function getContacts(query = "", status = "") {

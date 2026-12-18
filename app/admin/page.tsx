@@ -2,6 +2,8 @@ import { ArrowRight, BookOpen, BrainCircuit, CalendarDays, ContactRound, CreditC
 import { redirect } from "next/navigation";
 import { getDashboardData, getPosts, getTrainings } from "../../db/repository";
 import { getAdminSession } from "../../lib/auth";
+import { database, syncWebsite } from "../../lib/inbox/site";
+import { initDirectory } from "../../lib/inbox/intake.mjs";
 import { StatusBadge } from "../components/AdminUI";
 
 export default async function AdminDashboard() {
@@ -16,10 +18,16 @@ export default async function AdminDashboard() {
     return <><div className="admin-page-heading"><div><span>Área editorial</span><h1>Inicio</h1><p>Gestiona entrenamientos, artículos y contenido público.</p></div></div><div className="dashboard-cards">{cards.map(({ label, value, icon: Icon, tone, href }) => <a href={href} className={`metric-card metric-card--${tone}`} key={label}><span><Icon /></span><div><strong>{value}</strong><p>{label}</p></div></a>)}</div><section className="admin-card"><div className="admin-card__heading"><div><h2>Acciones rápidas</h2><p>Atajos de contenido.</p></div></div><div className="quick-actions"><a href="/admin/blog"><BookOpen /><span><strong>Crear artículo</strong>Publica una nueva lectura.</span><ArrowRight /></a><a href="/admin/entrenamientos"><BrainCircuit /><span><strong>Gestionar entrenamientos</strong>Edita el catálogo actual.</span><ArrowRight /></a><a href="/admin/eventos"><CalendarDays /><span><strong>Publicar evento</strong>Anuncia la próxima fecha.</span><ArrowRight /></a><a href="/admin/productos"><ShoppingBag /><span><strong>Gestionar productos</strong>Edita el catálogo comercial.</span><ArrowRight /></a></div></section></>;
   }
   const data = await getDashboardData();
+  const totals = await database().then(async sql=>{
+    await initDirectory(sql);
+    await syncWebsite(sql);
+    const [row]=await sql`SELECT count(*)::int AS total,count(*) FILTER (WHERE stage='Nuevo')::int AS fresh FROM crm_directory`;
+    return row;
+  }).catch(()=>null);
   const cards = [
-    { href: "/admin/crm", label: "Contactos nuevos", value: data.counts.newContacts, icon: UserRoundPlus, tone: "blue" },
+    { href: "/admin/crm", label: "Contactos nuevos", value: totals?.fresh ?? data.counts.newContacts, icon: UserRoundPlus, tone: "blue" },
     { href: "/admin/agenda", label: "Citas pendientes", value: data.counts.appointments, icon: CalendarDays, tone: "cyan" },
-    { href: "/admin/crm", label: "Total contactos", value: data.counts.contacts, icon: ContactRound, tone: "navy" },
+    { href: "/admin/crm", label: "Total contactos", value: totals?.total ?? data.counts.contacts, icon: ContactRound, tone: "navy" },
     ...(session.role === "SUPERADMIN" ? [
       { href: "/admin/productos", label: "Productos", value: data.counts.products, icon: ShoppingBag, tone: "violet" },
     ] : []),

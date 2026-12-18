@@ -11,12 +11,15 @@ import { detectCatalogInterest, getWhatsAppCatalog } from "./catalog-service";
 import { sendWhatsAppMessage } from "./whatsapp-bridge";
 import { generateWhatsAppReply } from "./whatsapp-ai-service";
 import { buildWhatsAppUnavailableReply, CRISIS_RESPONSE, getWhatsAppGreeting, isCrisisMessage, isWhatsAppGreeting, isOptOutRequest, needsHumanHandoff } from "./whatsapp-ai-config";
+import { getDirectorySql } from "../db/runtime";
+import { ingest, fromMessage, senderPhone } from "./inbox/intake.mjs";
 import { getSiteOrigin } from "./site-url";
 
 export type IncomingWhatsAppMessage = {
   providerMessageId: string;
   jid: string;
   phoneNumber: string;
+  senderJid?: string;
   contactName: string;
   content: string;
   receivedAt: string;
@@ -31,6 +34,11 @@ export async function processIncomingWhatsApp(input: IncomingWhatsAppMessage) {
     let conversation = await recordWhatsAppIncoming(input);
     if (!conversation) throw new Error("No se pudo crear la conversación.");
     messageRecorded = true;
+    if (/^\d+(?::\d+)?@(s\.whatsapp\.net|lid)$/.test(input.jid)) {
+      const phone = senderPhone(input.jid,input.senderJid || "");
+      await getDirectorySql().then(sql=>ingest(sql,{channel:"WhatsApp",sender:input.jid,event:input.providerMessageId,
+        data:fromMessage(input.content,input.contactName,phone)})).catch(()=>console.warn("contact_sync_error"));
+    }
     const settings = await getSettings();
     if (isCrisisMessage(input.content)) {
       await setWhatsAppConversationMode(conversation.id, "HUMAN");

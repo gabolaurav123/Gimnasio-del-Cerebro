@@ -1,5 +1,6 @@
 "use client";
 
+import { Season } from "./Season";
 import { SocialIcon } from "./SocialIcon";
 import { SocialLinks } from "./SocialLinks";
 import type { SocialProfiles } from "../../lib/site-profile";
@@ -64,6 +65,7 @@ export function SiteHeader({ notifications = [] }: { notifications?: PublicNotif
 
   return (
     <header ref={headerRef} className={`site-header ${pathname !== "/" ? "site-header--solid" : ""} ${scrolled ? "site-header--scrolled" : ""}`}>
+      <Season gym/>
       <div className="shell site-header__inner">
         <Brand />
         <nav className="desktop-nav" aria-label="Navegación principal">

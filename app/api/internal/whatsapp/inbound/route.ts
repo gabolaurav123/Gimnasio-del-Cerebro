@@ -3,6 +3,7 @@ import { processIncomingWhatsApp } from "../../../../../lib/conversation-service
 import { getRuntimeValues } from "../../../../../lib/runtime-env";
 
 const schema = z.object({
+  senderJid: z.string().max(100).optional(),
   providerMessageId: z.string().min(1).max(200),
   jid: z.string().min(5).max(180),
   phoneNumber: z.string().regex(/^\d{8,18}$/),

@@ -73,7 +73,7 @@ class PostgresStatement implements AppStatement {
 class PostgresDatabase implements AppDatabase {
   readonly dialect = "postgres" as const;
 
-  constructor(private readonly client: PostgresClient) {}
+  constructor(readonly client: PostgresClient) {}
 
   transaction<T>(work:(db:AppDatabase)=>Promise<T>): Promise<T> {
     return this.client.begin(client => work(new PostgresDatabase(client)));
@@ -132,6 +132,12 @@ export async function getRuntimeDatabase(): Promise<AppDatabase> {
   const { DB } = await getCloudflareBindings();
   if (!DB) throw new DatabaseUnavailableError();
   return new D1DatabaseAdapter(DB);
+}
+
+export async function getDirectorySql() {
+  const db = await getRuntimeDatabase();
+  if (!(db instanceof PostgresDatabase)) throw new DatabaseUnavailableError();
+  return db.client as unknown as import("postgres").Sql;
 }
 
 export function isDatabaseUnavailable(error: unknown): error is DatabaseUnavailableError {

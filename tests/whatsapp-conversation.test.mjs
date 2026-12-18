@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
 import test from "node:test";
 import ts from "typescript";
+import { senderPhone, fromMessage } from "../lib/inbox/intake.mjs";
 import * as policy from "../lib/whatsapp-ai-config.ts";
 import { whatsAppGenerationOptions } from "../lib/whatsapp-ai-safety.ts";
 
@@ -13,8 +14,10 @@ const { outputText } = ts.transpileModule(source, { compilerOptions: { module: t
 
 function harness({ mode = "AI", enabled = true, failAI = false, duplicate = false, greeting = policy.DEFAULT_WHATSAPP_GREETING } = {}) {
   const state = { mode, failAI, sent: [], recorded: [], modeChanges: [], aiCalls: 0, catalogCalls: 0 };
-  const conversation = () => ({ id: "conversation-1", jid: "test@s.whatsapp.net", phoneNumber: "123456789", mode: state.mode, productInterest: null });
+  const conversation = () => ({ id: "conversation-1", jid: "123456789@s.whatsapp.net", phoneNumber: "123456789", mode: state.mode, productInterest: null });
   const modules = {
+    "../db/runtime": { getDirectorySql: async () => ({}) },
+    "./inbox/intake.mjs": { senderPhone, fromMessage, ingest: async (_sql, item) => { state.contact = item; } },
     "../db/repository": {
       claimWhatsAppEvent: async () => !duplicate,
       getSettings: async () => ({ whatsappAiEnabled: String(enabled), whatsappAiResponseDelayMs: "0", whatsappAiGreeting: greeting, whatsappAiHandoffMessage: "El equipo continuará tu consulta." }),
@@ -46,7 +49,7 @@ function harness({ mode = "AI", enabled = true, failAI = false, duplicate = fals
   }, { filename: "conversation-service.test.js" });
   return {
     state,
-    receive: (content) => exports.processIncomingWhatsApp({ providerMessageId: `in-${state.sent.length}`, jid: "test@s.whatsapp.net", phoneNumber: "123456789", contactName: "Prueba", content, receivedAt: new Date().toISOString() }),
+    receive: (content) => exports.processIncomingWhatsApp({ providerMessageId: `in-${state.sent.length}`, jid: "123456789@s.whatsapp.net", phoneNumber: "123456789", contactName: "Prueba", content, receivedAt: new Date().toISOString() }),
   };
 }
 
@@ -62,6 +65,16 @@ test("Hola recibe la bienvenida con consultas y catálogo aunque OpenAI no esté
   assert.match(state.sent[0], /Programas, cursos, neuroretos o talleres/);
   assert.match(state.sent[0], /BioShield/);
   assert.equal(state.recorded[0].content, state.sent[0]);
+});
+
+test("un mensaje directo alimenta el CRM aun en modo humano", async () => {
+  const {state, receive}=harness({mode:"HUMAN"});
+  await receive("Soy María Pérez, mi correo es maria@example.org. Vivo en Argentina.");
+  assert.equal(state.contact.data.email,"maria@example.org");
+  assert.equal(state.contact.data.country,"Argentina");
+  assert.equal(state.contact.data.phone,"123456789");
+  assert.equal(state.contact.data.name,"María Pérez");
+  assert.equal(state.sent.length,0);
 });
 
 test("el saludo configurado desde administración se conserva", async () => {
