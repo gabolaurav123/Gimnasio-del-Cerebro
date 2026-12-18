@@ -65,7 +65,7 @@ export function SiteHeader({ notifications = [] }: { notifications?: PublicNotif
 
   return (
     <header ref={headerRef} className={`site-header ${pathname !== "/" ? "site-header--solid" : ""} ${scrolled ? "site-header--scrolled" : ""}`}>
-      <Season gym/>
+      <Season/>
       <div className="shell site-header__inner">
         <Brand />
         <nav className="desktop-nav" aria-label="Navegación principal">
@@ -99,6 +99,7 @@ export function SiteFooter({ associates = [], social = {} }: { associates?: Asso
   const kiryus = associates.find((associate) => associate.name.toLowerCase().includes("kiryus"));
   return (
     <footer className="site-footer">
+      <Season place="footer"/>
       <div className="shell footer-grid">
         <div className="footer-intro">
           <Brand compact />
