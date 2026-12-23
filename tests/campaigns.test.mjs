@@ -144,6 +144,7 @@ test("Una revisión fija mensaje, canal y destinatarios, y excluye bajas", async
 test("El correo del reto conserva el diseño y solo activa la baja personal en el envío", () => {
   const spec = { ...letter.challenge };
   const draft = letter.renderLetter(spec, "Andrea");
+  assert.match(letter.renderLetter(spec, " ").text, /Hola, mente curiosa\./);
   const live = letter.renderLetter(spec, "<Ana>", "https://gimnasiodelcerebro.com/api/campanas/baja?t=demo");
   for (const rendered of [draft, live]) {
     assert.match(rendered.html, /reto-memoria\.jpg/);

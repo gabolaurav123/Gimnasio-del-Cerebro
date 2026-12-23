@@ -54,7 +54,7 @@ export function renderLetter(
   unsubscribe = "",
 ) {
   const memory = spec.template === challenge.template;
-  const name = recipient.trim().replace(/\p{Cc}/gu, " ") || "amigo";
+  const name = recipient.replace(/\p{Cc}/gu, " ").trim() || (memory ? "mente curiosa" : "amigo");
   const personalize = (s: string) => s.replaceAll("{{nombre}}", () => name);
   const subject = personalize(spec.subject).replace(/[\r\n]/g, " ");
   const title = personalize(spec.headline?.trim() || (memory ? challenge.headline : ""));

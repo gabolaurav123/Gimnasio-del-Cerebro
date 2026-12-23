@@ -108,13 +108,18 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
   const empty = { ...base, channel };
   const [phone, setPhone] = useState(false);
   const [full, setFull] = useState(false);
+  const enlarged = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (!full) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setFull(false);
+    const dialog = enlarged.current;
+    if (!dialog) return;
+    const page = document.documentElement;
+    const previous = page.style.overflow;
+    dialog.showModal();
+    page.style.overflow = "hidden";
+    return () => {
+      page.style.overflow = previous;
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
   }, [full]);
   const [edit, setEdit] = useState(!isEmail);
   const started = useRef(false);
@@ -360,6 +365,39 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
     a.download = "gimnasio-vista-previa.html";
     a.click();
     setTimeout(() => URL.revokeObjectURL(blob), 2000);
+  }
+  function emailPreview(expanded: boolean) {
+    return (
+      <>
+        <div className={c.mode}>
+          <button aria-label="Escritorio" aria-pressed={!phone} onClick={() => setPhone(false)}>
+            <Monitor /> Escritorio
+          </button>
+          <button aria-label="Móvil" aria-pressed={phone} onClick={() => setPhone(true)}>
+            <Smartphone /> Móvil
+          </button>
+          <button onClick={() => (expanded ? enlarged.current?.close() : setFull(true))}>
+            <Eye />
+            {expanded ? "Cerrar vista" : "Ampliar"}
+          </button>
+          <button onClick={download} title="Descargar una muestra sin datos del CRM">
+            <Download /> HTML de muestra
+          </button>
+        </div>
+        <div className={c.inbox}>
+          <b>{render(spec.subject) || "Asunto del correo"}</b>
+          <span>{render(spec.preheader || "")}</span>
+        </div>
+        <div className={c.canvas} data-phone={phone}>
+          <iframe
+            title={expanded ? "Vista ampliada del correo" : "Vista previa del correo"}
+            srcDoc={html}
+            sandbox="allow-popups allow-popups-to-escape-sandbox"
+            referrerPolicy="no-referrer"
+          />
+        </div>
+      </>
+    );
   }
   const metrics = [
     ["Total en el CRM", people.length, UsersRound, ""],
@@ -720,7 +758,7 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                   </button>
                 </div>
               </section>
-              <aside className={c.card + " " + c.preview + (full ? " " + c.full : "")}>
+              <aside className={c.card + " " + c.preview}>
                 <div className={s.bar}>
                   <h2>Vista previa</h2>
                   <span className={c.badge} data-ok={connected}>
@@ -732,33 +770,17 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                 </div>
                 {isEmail ? (
                   <>
-                    <div className={c.mode}>
-                      <button aria-label="Escritorio" aria-pressed={!phone} onClick={() => setPhone(false)}>
-                        <Monitor /> Escritorio
-                      </button>
-                      <button aria-label="Móvil" aria-pressed={phone} onClick={() => setPhone(true)}>
-                        <Smartphone /> Móvil
-                      </button>
-                      <button onClick={() => setFull(!full)}>
-                        <Eye />
-                        {full ? "Cerrar vista" : "Ampliar"}
-                      </button>
-                      <button onClick={download} title="Descargar una muestra sin datos del CRM">
-                        <Download /> HTML de muestra
-                      </button>
-                    </div>
-                    <div className={c.inbox}>
-                      <b>{render(spec.subject) || "Asunto del correo"}</b>
-                      <span>{render(spec.preheader || "")}</span>
-                    </div>
-                    <div className={c.canvas} data-phone={phone}>
-                      <iframe
-                        title="Vista previa del correo"
-                        srcDoc={html}
-                        sandbox="allow-popups allow-popups-to-escape-sandbox"
-                        referrerPolicy="no-referrer"
-                      />
-                    </div>
+                    {emailPreview(false)}
+                    {full && (
+                      <dialog
+                        ref={enlarged}
+                        className={c.full}
+                        onClose={() => setFull(false)}
+                        aria-label="Vista previa ampliada del correo"
+                      >
+                        {emailPreview(true)}
+                      </dialog>
+                    )}
                     <p>El saludo usa un nombre de ejemplo. Cada destinatario recibirá su propio enlace de baja.</p>
                   </>
                 ) : (
@@ -772,7 +794,7 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                 )}
                 {preview && (
                   <>
-                    <h3 id="confirmar-campana">3. Confirma el público</h3>
+                    <h3 id="confirmar-campana">{isEmail ? "Confirma los destinatarios" : "3. Confirma el público"}</h3>
                     <p>{fmt(preview.excluded)} exclusiones en el segmento. Primeros destinos</p>
                     <ul>
                       {preview.sample.map((x) => (
