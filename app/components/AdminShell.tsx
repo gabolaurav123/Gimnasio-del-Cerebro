@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { ArrowUpRight, BookOpen, Bot, BrainCircuit, Calculator, CalendarDays, CalendarClock, ChevronRight, Link2, ContactRound, Megaphone, CreditCard, FileText, Gauge, Handshake, ImageIcon, LogOut, Menu, MessageCircleMore, MessageSquareQuote, Search, Settings2, ShoppingBag, UserRoundCheck, UsersRound, X, PackageOpen, ChartNoAxesCombined, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, BookOpen, Bot, BrainCircuit, Calculator, CalendarDays, CalendarClock, ChevronRight, Link2, ContactRound, Mail, Megaphone, CreditCard, FileText, Gauge, Handshake, ImageIcon, LogOut, Menu, MessageCircleMore, MessageSquareQuote, Search, Settings2, ShoppingBag, UserRoundCheck, UsersRound, X, PackageOpen, ChartNoAxesCombined, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { AdminRole } from "../../db/repository";
 
@@ -15,7 +15,8 @@ const groups: [string, Section[]][] = [
     ["/admin", "Inicio", Gauge, [...sales, "EDITOR"], "dashboard resumen"],
     ["/admin/agenda", "Citas y disponibilidad", CalendarClock, sales, "agenda turnos horarios"],
     ["/admin/crm", "CRM · Contactos", ContactRound, sales, "leads seguimiento crm"],
-    ["/admin/campanas", "Campañas", Megaphone, owner, "correo mailing whatsapp zoho bajas listas importar"],
+    ["/admin/mailing", "Mailing", Mail, owner, "campañas de correo email resend diseño bajas listas"],
+    ["/admin/campanas", "Campañas de WhatsApp", Megaphone, owner, "plantillas marketing whatsapp meta zoho importar"],
     ["/admin/meta", "Conectar con Meta", Link2, owner, "api whatsapp facebook instagram leads"],
     ["/admin/whatsapp", "WhatsApp", MessageCircleMore, owner, "qr chat comunicación"],
     ["/admin/visitantes", "Visitantes", ChartNoAxesCombined, owner, "analítica tráfico estadísticas sesiones"],

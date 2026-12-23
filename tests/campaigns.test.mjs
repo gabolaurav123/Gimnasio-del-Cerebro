@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import * as letter from "../lib/campaigns/letter.ts";
 import * as contacts from "../lib/campaigns/contacts.ts";
 import * as intake from "../lib/inbox/intake.mjs";
 
@@ -83,7 +84,7 @@ test("Resend envía un único destino con baja individual, HTML escapado e idemp
   const calls = [];
   const m = await isolated(
     "email",
-    { "../inbox/intake.mjs": intake, "../inbox/meta": {}, "./contacts": contacts },
+    { "../inbox/intake.mjs": intake, "../inbox/meta": {}, "./contacts": contacts, "./letter": letter },
     {
       process: { env: { MAILING_FROM: "news@example.org", MAILING_API_KEY: "re_dummy_only_for_testing" } },
       AbortSignal,
@@ -138,4 +139,36 @@ test("Una revisión fija mensaje, canal y destinatarios, y excluye bajas", async
   assert.equal(jobs.review(list, { ...spec, channel: "whatsapp" }).count, 0);
   p.revision++;
   assert.notEqual(jobs.review(list, spec).digest, first.digest);
+});
+
+test("El correo del reto conserva el diseño y solo activa la baja personal en el envío", () => {
+  const spec = { ...letter.challenge };
+  const draft = letter.renderLetter(spec, "Andrea");
+  const live = letter.renderLetter(spec, "<Ana>", "https://gimnasiodelcerebro.com/api/campanas/baja?t=demo");
+  for (const rendered of [draft, live]) {
+    assert.match(rendered.html, /reto-memoria\.jpg/);
+    assert.match(rendered.html, /https:\/\/gimnasiodelcerebro\.com\/entrenamientos/);
+    assert.ok(rendered.html.includes(spec.preheader));
+    assert.ok(rendered.text.includes(spec.challenge));
+    assert.ok(rendered.text.includes(spec.hint));
+    assert.ok(!rendered.html.includes("{{nombre}}"));
+  }
+  assert.ok(!draft.html.includes("/api/campanas/baja"));
+  assert.ok(live.html.includes("baja?t=demo"));
+  assert.ok(live.html.includes("&lt;Ana&gt;"));
+  assert.ok(!live.html.includes("<Ana>"));
+});
+test("El editor escapa los textos y restringe el destino del botón al sitio", () => {
+  const bad = letter.renderLetter(
+    {
+      ...letter.challenge,
+      headline: "<script>bad</script>",
+      destination: "https://example.invalid",
+      hint: "<img src=x onerror=alert(1)>",
+    },
+    "Demo",
+  );
+  assert.doesNotMatch(bad.html, /<script>|<img src=x|example\.invalid/);
+  const basic = letter.renderLetter({ content: "Hola", subject: "Normal" }, "María");
+  assert.doesNotMatch(basic.html, /reto-memoria|AHORA, SIN MIRAR/);
 });

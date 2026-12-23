@@ -21,6 +21,8 @@ import {
 } from "lucide-react";
 import type { Contact, Channel } from "../../../lib/campaigns/contacts";
 import type { Spec } from "../../../lib/campaigns/jobs";
+import { challenge, destinations, renderLetter } from "../../../lib/campaigns/letter";
+import { Monitor, Smartphone, Eye, Download, FilePenLine } from "lucide-react";
 import { request, date, errorMessage } from "../tools/request";
 import s from "../tools/Tools.module.css";
 import c from "./Panel.module.css";
@@ -60,7 +62,7 @@ type Receipt = {
   email?: number;
   whatsapp?: number;
 };
-const empty: Spec = {
+const base: Spec = {
   channel: "email",
   title: "",
   subject: "",
@@ -101,20 +103,33 @@ const blank = {
   mail: { ready: false, from: "", reply: "", source: "" },
   whatsapp: false,
 };
-export default function CampaignPanel() {
+export default function CampaignPanel({ channel }: { channel: Channel }) {
+  const isEmail = channel === "email";
+  const empty = { ...base, channel };
+  const [phone, setPhone] = useState(false);
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    if (!full) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFull(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [full]);
+  const [edit, setEdit] = useState(!isEmail);
+  const started = useRef(false);
   const [data, setData] = useState<Dashboard>(blank);
   const [tab, setTab] = useState<Tab>("compose"),
     [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
-  const [spec, setSpec] = useState(empty),
+  const [spec, setSpec] = useState<Spec>(isEmail ? { ...empty, ...challenge } : empty),
     [current, setCurrent] = useState<Job | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null),
     [confirmed, setConfirmed] = useState(false);
   const [templates, setTemplates] = useState<Template[]>([]);
   const [query, setQuery] = useState(""),
-    [channel, setChannel] = useState<Channel>("email"),
     [filter, setFilter] = useState("");
   const [page, setPage] = useState(0);
   const [file, setFile] = useState<File | null>(null),
@@ -125,11 +140,21 @@ export default function CampaignPanel() {
   const top = useRef<HTMLDivElement>(null);
   const load = useCallback(async () => {
     const next = await request<Dashboard>("campaigns");
+    if (!started.current && channel === "email") {
+      const featured = next.jobs.find(
+        (j) => j.spec.channel === "email" && j.status === "draft" && j.spec.template === challenge.template,
+      );
+      if (featured) {
+        setSpec(featured.spec);
+        setCurrent(featured);
+      }
+      started.current = true;
+    }
     setData(next);
     setMail({ from: next.mail.from, reply: next.mail.reply, token: "" });
     setLoading(false);
     return next;
-  }, []);
+  }, [channel]);
   useEffect(() => {
     const timer = setTimeout(
       () =>
@@ -141,7 +166,7 @@ export default function CampaignPanel() {
     );
     return () => clearTimeout(timer);
   }, [load]);
-  const running = data.jobs.some((j) => j.status === "running");
+  const running = data.jobs.some((j) => j.spec.channel === channel && j.status === "running");
   useEffect(() => {
     if (tab !== "history" || !running || busy) return;
     let live = true;
@@ -162,6 +187,7 @@ export default function CampaignPanel() {
   }, [tab, running, busy]);
   function go(t: Tab) {
     setTab(t);
+    setFull(false);
     setError("");
     setNotice("");
     setConfirmed(false);
@@ -189,6 +215,7 @@ export default function CampaignPanel() {
     setNotice("");
   }
   function compose(job?: Job) {
+    setEdit(true);
     setCurrent(job?.status === "draft" ? job : null);
     setSpec(
       job ? { ...job.spec, title: job.status === "draft" ? job.spec.title : "Copia de " + job.spec.title } : empty,
@@ -296,7 +323,8 @@ export default function CampaignPanel() {
       setNotice(adding ? "Permiso registrado." : "Baja registrada.");
     });
   }
-  const { people, jobs } = data;
+  const { people } = data;
+  const jobs = data.jobs.filter((j) => j.spec.channel === channel);
   const segment = people.filter(
     (p) =>
       (!spec.country || spec.country === p.country) &&
@@ -315,7 +343,7 @@ export default function CampaignPanel() {
   );
   const pages = Math.max(1, Math.ceil(list.length / 25)),
     pos = Math.min(page, pages - 1);
-  const isEmail = spec.channel === "email";
+
   const connected = isEmail ? data.mail.ready : data.whatsapp;
   const fields = [
     ["source", "Origen", distinct(["Zoho", ...people.flatMap((p) => p.channels.split(", "))])],
@@ -323,15 +351,43 @@ export default function CampaignPanel() {
     ["stage", "Etapa del CRM", distinct(people.map((p) => p.stage))],
     ["tag", "Entrenamiento", distinct(people.flatMap((p) => p.tags.split("|")))],
   ] as const;
-  const sample = preview?.sample[0]?.name || eligible[0]?.name || "Andrea";
+  const sample = "Andrea";
+  const html = isEmail ? renderLetter(spec, sample).html : "";
+  function download() {
+    const a = document.createElement("a");
+    const blob = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+    a.href = blob;
+    a.download = "gimnasio-vista-previa.html";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(blob), 2000);
+  }
+  const metrics = [
+    ["Total en el CRM", people.length, UsersRound, ""],
+    [
+      isEmail ? "Correos habilitados" : "Números habilitados",
+      people.filter((p) => active(p, channel)).length,
+      isEmail ? Mail : MessageCircle,
+      "Disponible",
+    ],
+    [
+      isEmail ? "Bajas de correo" : "Bajas de WhatsApp",
+      people.filter((p) => state(p, channel) === "Baja").length,
+      UserRoundX,
+      "Baja",
+    ],
+  ] as const;
   const render = (v: string) => v.replaceAll(isEmail ? "{{nombre}}" : "{{1}}", () => sample);
   return (
     <div className={s.tools + " " + c.root} data-site="gym" ref={top}>
       <div className={s.heading}>
         <div>
           <small>Comunicación · CRM</small>
-          <h1>Campañas</h1>
-          <p>Prepara tus mensajes y revisa quién puede recibirlos.</p>
+          <h1>{isEmail ? "Mailing" : "Campañas de WhatsApp"}</h1>
+          <p>
+            {isEmail
+              ? "Diseña tus correos, revisa el público y gestiona los envíos."
+              : "Prepara mensajes con plantillas aprobadas en WhatsApp Business."}
+          </p>
         </div>
         <div className={s.actions}>
           <a className={c.link} href="/admin/crm">
@@ -356,38 +412,12 @@ export default function CampaignPanel() {
       ) : (
         <>
           <div className={c.metrics}>
-            {(
-              [
-                ["Total en el CRM", people.length, UsersRound, "", "email"],
-                [
-                  "Con correo habilitado",
-                  people.filter((p) => active(p, "email")).length,
-                  Mail,
-                  "Disponible",
-                  "email",
-                ],
-                [
-                  "Con número habilitado",
-                  people.filter((p) => active(p, "whatsapp")).length,
-                  MessageCircle,
-                  "Disponible",
-                  "whatsapp",
-                ],
-                [
-                  "Bajas de correo",
-                  people.filter((p) => p.mailState === "Baja").length,
-                  UserRoundX,
-                  "Baja",
-                  "email",
-                ],
-              ] as const
-            ).map(([title, value, Icon, f, ch]) => (
+            {metrics.map(([title, value, Icon, f]) => (
               <button
                 key={title}
                 onClick={() => {
                   setQuery("");
                   setFilter(f);
-                  setChannel(ch);
                   setPage(0);
                   go("people");
                 }}
@@ -399,20 +429,27 @@ export default function CampaignPanel() {
               </button>
             ))}
           </div>
-          <nav className={c.tabs} aria-label="Campañas">
+          <nav className={c.tabs} aria-label={isEmail ? "Mailing" : "Campañas de WhatsApp"}>
             {tabs.map(([id, name, Icon]) => (
               <button key={id} disabled={busy} aria-pressed={tab === id} onClick={() => go(id)}>
                 <Icon />
-                {name}
+                {id === "compose" && isEmail
+                  ? "Diseño del correo"
+                  : id === "settings"
+                    ? isEmail
+                      ? "Conectar Resend"
+                      : "Conectar Meta"
+                    : id === "history"
+                      ? "Borradores e historial"
+                      : name}
               </button>
             ))}
           </nav>
-          {tab !== "settings" && (!data.mail.ready || !data.whatsapp) && (
+          {tab !== "settings" && !connected && (
             <div className={c.alert}>
               <div>
-                <strong>Conexiones pendientes</strong> ·{" "}
-                {[!data.mail.ready && "Resend", !data.whatsapp && "WhatsApp Business"].filter(Boolean).join(" y ")}.
-                Puedes guardar y revisar borradores.
+                <strong>{isEmail ? "Resend" : "WhatsApp Business"} pendiente</strong> · Puedes preparar y guardar
+                borradores.
               </div>
               <button onClick={() => go("settings")}>
                 Ver pasos <ChevronRight />
@@ -434,10 +471,18 @@ export default function CampaignPanel() {
       {!loading && (
         <fieldset disabled={busy} className={c.fieldset}>
           {tab === "compose" && (
-            <div className={c.layout}>
+            <div className={isEmail ? c.mailLayout : c.layout}>
               <section className={c.card}>
                 <div className={s.bar}>
-                  <h2>{current ? "Editar borrador" : "Nueva campaña"}</h2>
+                  <h2>
+                    {isEmail
+                      ? current
+                        ? "Borrador de correo"
+                        : "Nuevo correo"
+                      : current
+                        ? "Editar borrador"
+                        : "Nueva campaña"}
+                  </h2>
                   {(spec.title || current) && (
                     <button
                       onClick={() => {
@@ -446,7 +491,7 @@ export default function CampaignPanel() {
                       }}
                     >
                       <Plus />
-                      Nueva
+                      {isEmail ? "Nuevo correo" : "Nueva"}
                     </button>
                   )}
                 </div>
@@ -459,33 +504,136 @@ export default function CampaignPanel() {
                     onChange={(e) => change({ title: e.target.value })}
                   />
                 </label>
-                <div className={c.switcher}>
-                  {(["email", "whatsapp"] as const).map((k) => (
-                    <button
-                      key={k}
-                      aria-pressed={spec.channel === k}
-                      onClick={() => {
-                        if (
-                          k !== spec.channel &&
-                          (!spec.content ||
-                            window.confirm("Al cambiar de canal se borrará el texto del mensaje. ¿Continuar?"))
-                        )
-                          change({
-                            channel: k,
-                            subject: "",
-                            content: "",
-                            template: "",
-                            language: "",
-                            personal: false,
-                          });
-                      }}
-                    >
-                      {k === "email" ? <Mail /> : <MessageCircle />}
-                      {labels[k]}
+                {isEmail && (
+                  <>
+                    <label>
+                      Diseño
+                      <select
+                        value={spec.template}
+                        onChange={(e) => {
+                          if (
+                            spec.content &&
+                            !window.confirm(
+                              "¿Cambiar de diseño y reemplazar los textos del editor? Se conservarán los borradores guardados.",
+                            )
+                          )
+                            return;
+                          if (e.target.value === challenge.template) {
+                            change({ ...challenge });
+                          } else {
+                            change({
+                              title: "",
+                              template: "",
+                              content: "",
+                              subject: "",
+                              headline: "",
+                              preheader: "",
+                              button: "",
+                              destination: "entrenamientos",
+                              challenge: "",
+                              hint: "",
+                            });
+                          }
+                          setCurrent(null);
+                          setEdit(true);
+                        }}
+                      >
+                        <option value={challenge.template}>Estimulación cerebral · Reto de memoria</option>
+                        <option value="">Carta del Gimnasio</option>
+                      </select>
+                    </label>
+                    <label>
+                      Asunto
+                      <input
+                        value={spec.subject}
+                        maxLength={150}
+                        onChange={(e) => change({ subject: e.target.value })}
+                      />
+                    </label>
+                    <label>
+                      Texto de vista previa
+                      <input
+                        value={spec.preheader || ""}
+                        maxLength={155}
+                        onChange={(e) => change({ preheader: e.target.value })}
+                      />
+                    </label>
+                    <button className={c.edit} aria-expanded={edit} onClick={() => setEdit(!edit)}>
+                      <FilePenLine />
+                      {edit ? "Ocultar editor" : "Editar contenido y botón"}
                     </button>
-                  ))}
-                </div>
-                <h3>1. Elige el público</h3>
+                    {edit && (
+                      <>
+                        <label>
+                          Título visible
+                          <input
+                            maxLength={95}
+                            value={spec.headline || ""}
+                            onChange={(e) => change({ headline: e.target.value })}
+                          />
+                        </label>
+                        <label>
+                          {spec.template === challenge.template ? "Saludo e instrucciones" : "Mensaje"}
+                          <textarea
+                            rows={5}
+                            value={spec.content}
+                            maxLength={15000}
+                            onChange={(e) => change({ content: e.target.value })}
+                          />
+                        </label>
+                        <p>
+                          Usa <code>{"{{nombre}}"}</code> para personalizar el saludo. El ejemplo usa un nombre
+                          ficticio.
+                        </p>
+                        {spec.template === challenge.template && (
+                          <>
+                            <label>
+                              Pregunta del reto
+                              <textarea
+                                rows={4}
+                                maxLength={320}
+                                value={spec.challenge || ""}
+                                onChange={(e) => change({ challenge: e.target.value })}
+                              />
+                            </label>
+                            <label>
+                              Segunda ronda
+                              <textarea
+                                rows={4}
+                                maxLength={400}
+                                value={spec.hint || ""}
+                                onChange={(e) => change({ hint: e.target.value })}
+                              />
+                            </label>
+                          </>
+                        )}
+                        <label>
+                          Texto del botón
+                          <input
+                            maxLength={55}
+                            value={spec.button || ""}
+                            onChange={(e) => change({ button: e.target.value })}
+                            placeholder="Opcional"
+                          />
+                        </label>
+                        <label>
+                          Destino del botón
+                          <select
+                            value={spec.destination || "entrenamientos"}
+                            onChange={(e) => change({ destination: e.target.value as Spec["destination"] })}
+                          >
+                            {Object.entries(destinations).map(([id, label]) => (
+                              <option value={id} key={id}>
+                                {label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </>
+                    )}
+                  </>
+                )}
+                <h3>{isEmail ? "Destinatarios" : "1. Elige el público"}</h3>
                 <div className={c.two}>
                   {fields.map(([key, title, options]) => (
                     <label key={key}>
@@ -503,33 +651,8 @@ export default function CampaignPanel() {
                   De {fmt(segment.length)} fichas, {fmt(eligible.length)} tienen permiso y un destino único. Los
                   datos incompletos, compartidos o dados de baja quedan fuera.
                 </p>
-                <h3>2. Prepara el mensaje</h3>
-                {isEmail ? (
-                  <>
-                    <label>
-                      Asunto
-                      <input
-                        value={spec.subject}
-                        maxLength={150}
-                        onChange={(e) => change({ subject: e.target.value })}
-                      />
-                    </label>
-                    <label>
-                      Mensaje
-                      <textarea
-                        rows={8}
-                        value={spec.content}
-                        maxLength={15000}
-                        onChange={(e) => change({ content: e.target.value })}
-                        placeholder="Hola {{nombre}}, te invitamos a…"
-                      />
-                    </label>
-                    <p>
-                      Escribe <code>{"{{nombre}}"}</code> para personalizar. Usa enlaces completos con https://.
-                      Cada correo lleva su propio enlace de baja.
-                    </p>
-                  </>
-                ) : (
+                {!isEmail && <h3>2. Prepara el mensaje</h3>}
+                {!isEmail && (
                   <>
                     <p>
                       Usa una plantilla de marketing aprobada por Meta. Incluye en el cuerpo «Responde BAJA para
@@ -542,7 +665,7 @@ export default function CampaignPanel() {
                           const result = await request<Template[]>("campaigns?view=templates");
                           setTemplates(result);
                           if (!result.length)
-                            setNotice("No se encontraron plantillas compatibles. Consulta Conexiones.");
+                            setNotice("No se encontraron plantillas compatibles. Abre Conectar Meta.");
                         })
                       }
                     >
@@ -587,7 +710,9 @@ export default function CampaignPanel() {
                     disabled={
                       !spec.title.trim() ||
                       !spec.content.trim() ||
-                      (isEmail ? !spec.subject.trim() : !spec.template)
+                      (isEmail
+                        ? !spec.subject.trim() || (spec.template === challenge.template && !spec.challenge?.trim())
+                        : !spec.template)
                     }
                     onClick={() => save(true)}
                   >
@@ -595,7 +720,7 @@ export default function CampaignPanel() {
                   </button>
                 </div>
               </section>
-              <aside className={c.card + " " + c.preview}>
+              <aside className={c.card + " " + c.preview + (full ? " " + c.full : "")}>
                 <div className={s.bar}>
                   <h2>Vista previa</h2>
                   <span className={c.badge} data-ok={connected}>
@@ -605,12 +730,46 @@ export default function CampaignPanel() {
                 <div className={c.count}>
                   <strong>{fmt(preview?.count ?? eligible.length)}</strong> destinatarios por {labels[spec.channel]}
                 </div>
-                <div className={c.mock} data-channel={spec.channel}>
-                  <strong>{isEmail ? render(spec.subject) || "Asunto del correo" : "WhatsApp Business"}</strong>
-                  <div>{render(spec.content) || "Tu mensaje aparecerá aquí."}</div>
-                  {isEmail && <small>Gimnasio del Cerebro · Dar de baja mi correo</small>}
-                </div>
-                <p>Ejemplo con el nombre de una persona del segmento. El envío se realiza de forma individual.</p>
+                {isEmail ? (
+                  <>
+                    <div className={c.mode}>
+                      <button aria-label="Escritorio" aria-pressed={!phone} onClick={() => setPhone(false)}>
+                        <Monitor /> Escritorio
+                      </button>
+                      <button aria-label="Móvil" aria-pressed={phone} onClick={() => setPhone(true)}>
+                        <Smartphone /> Móvil
+                      </button>
+                      <button onClick={() => setFull(!full)}>
+                        <Eye />
+                        {full ? "Cerrar vista" : "Ampliar"}
+                      </button>
+                      <button onClick={download} title="Descargar una muestra sin datos del CRM">
+                        <Download /> HTML de muestra
+                      </button>
+                    </div>
+                    <div className={c.inbox}>
+                      <b>{render(spec.subject) || "Asunto del correo"}</b>
+                      <span>{render(spec.preheader || "")}</span>
+                    </div>
+                    <div className={c.canvas} data-phone={phone}>
+                      <iframe
+                        title="Vista previa del correo"
+                        srcDoc={html}
+                        sandbox="allow-popups allow-popups-to-escape-sandbox"
+                        referrerPolicy="no-referrer"
+                      />
+                    </div>
+                    <p>El saludo usa un nombre de ejemplo. Cada destinatario recibirá su propio enlace de baja.</p>
+                  </>
+                ) : (
+                  <>
+                    <div className={c.mock} data-channel="whatsapp">
+                      <strong>WhatsApp Business</strong>
+                      <div>{render(spec.content) || "Tu mensaje aparecerá aquí."}</div>
+                    </div>
+                    <p>Ejemplo con un nombre ficticio. Los mensajes son individuales.</p>
+                  </>
+                )}
                 {preview && (
                   <>
                     <h3 id="confirmar-campana">3. Confirma el público</h3>
@@ -640,7 +799,7 @@ export default function CampaignPanel() {
                 <details>
                   <summary>Cómo funciona el envío</summary>
                   <p>
-                    Elige un canal y filtra la lista. Guarda o revisa el borrador. Solo al confirmar el envío se
+                    Filtra la lista de destinatarios. Guarda o revisa el borrador. Solo al confirmar el envío se
                     inicia la campaña. Consulta el progreso o pausa la cola en Historial. Las bajas se comprueban
                     antes de cada envío.
                   </p>
@@ -662,7 +821,9 @@ export default function CampaignPanel() {
                 cierres esta pestaña. Las pausas afectan a los mensajes pendientes.
               </p>
               {!jobs.length && (
-                <div className={c.none}>Todavía no hay campañas. Guarda tu primer borrador en Crear campaña.</div>
+                <div className={c.none}>
+                  Todavía no hay campañas en este canal. Guarda tu primer borrador en el editor.
+                </div>
               )}
               {jobs.map((j) => (
                 <article key={j.id} className={c.job}>
@@ -736,8 +897,8 @@ export default function CampaignPanel() {
                 </a>
               </div>
               <p>
-                Los permisos corresponden a un correo o número concreto. Si lo cambias en el CRM, confirma otra vez
-                el permiso. Una baja bloquea ese destino en todas las listas del canal.
+                Los permisos son individuales. Si cambias el dato en el CRM, confirma otra vez el permiso. Una baja
+                bloquea ese destino en todas las listas del canal.
               </p>
               <div className={c.filters}>
                 <label>
@@ -753,20 +914,6 @@ export default function CampaignPanel() {
                   />
                 </label>
                 <label>
-                  Canal
-                  <select
-                    value={channel}
-                    onChange={(e) => {
-                      setChannel(e.target.value as Channel);
-                      setPage(0);
-                      setFilter("");
-                    }}
-                  >
-                    <option value="email">Correo</option>
-                    <option value="whatsapp">WhatsApp</option>
-                  </select>
-                </label>
-                <label>
                   Estado
                   <select
                     value={filter}
@@ -776,7 +923,14 @@ export default function CampaignPanel() {
                     }}
                   >
                     <option value="">Todos</option>
-                    {["Disponible", "Baja", "Sin permiso", "Compartido", "Sin dato", "Revisar número"].map((f) => (
+                    {[
+                      "Disponible",
+                      "Baja",
+                      "Sin permiso",
+                      "Compartido",
+                      "Sin dato",
+                      ...(!isEmail ? ["Revisar número"] : []),
+                    ].map((f) => (
                       <option key={f}>{f}</option>
                     ))}
                   </select>
@@ -865,7 +1019,7 @@ export default function CampaignPanel() {
                 Se procesan en el navegador únicamente los campos necesarios. No se copian el documento de identidad
                 ni la fecha de nacimiento al CRM.
               </p>
-              {(["email", "whatsapp"] as const).map((k) => (
+              {[channel].map((k) => (
                 <label key={k} className={c.check}>
                   <input
                     type="checkbox"
@@ -889,7 +1043,7 @@ export default function CampaignPanel() {
                     {report.repeated} ya importadas
                   </p>
                   <p>
-                    {report.mailOut} bajas de correo · {report.waOut} bajas de WhatsApp · {report.review} fichas
+                    {isEmail ? report.mailOut : report.waOut} bajas de {labels[channel]} · {report.review} fichas
                     para revisar
                   </p>
                   {report.email === undefined ? (
@@ -902,7 +1056,7 @@ export default function CampaignPanel() {
                     </button>
                   ) : (
                     <p>
-                      {report.email} correos y {report.whatsapp} números habilitados.
+                      {isEmail ? report.email : report.whatsapp} destinos habilitados para {labels[channel]}.
                     </p>
                   )}
                 </div>
@@ -910,152 +1064,155 @@ export default function CampaignPanel() {
             </section>
           )}
           {tab === "settings" && (
-            <div className={c.two}>
-              <section className={c.card}>
-                <div className={s.bar}>
-                  <h2>
-                    <Mail /> Correo con Resend
-                  </h2>
-                  <span className={c.badge} data-ok={data.mail.ready}>
-                    {data.mail.ready ? "Configurado en " + data.mail.source : "Pendiente"}
-                  </span>
-                </div>
-                <ol>
-                  <li>
-                    En{" "}
-                    <a href="https://resend.com/domains" target="_blank" rel="noreferrer">
-                      Dominios de Resend
-                    </a>
-                    , añade el dominio o subdominio de envío. Copia los registros DNS que indica Resend en el
-                    proveedor del dominio y espera a que aparezca «Verified».
-                  </li>
-                  <li>
-                    Crea una{" "}
-                    <a href="https://resend.com/api-keys" target="_blank" rel="noreferrer">
-                      clave de solo envío
-                    </a>{" "}
-                    para ese dominio. Pégala abajo y guarda el remitente. Las claves restringidas requieren
-                    comprobar el dominio en Resend.
-                  </li>
-                  <li>
-                    Revisa la cuota de tu cuenta antes de enviar. Si tu lista supera el límite, divide el público
-                    por país o etapa. Usa Historial para pausar y reanudar.
-                  </li>
-                </ol>
-                <label>
-                  Remitente verificado
-                  <input
-                    type="email"
-                    placeholder="novedades@gimnasiodelcerebro.com"
-                    value={mail.from}
-                    onChange={(e) => setMail({ ...mail, from: e.target.value })}
-                  />
-                </label>
-                <label>
-                  Recibir respuestas en (opcional)
-                  <input
-                    type="email"
-                    value={mail.reply}
-                    onChange={(e) => setMail({ ...mail, reply: e.target.value })}
-                  />
-                </label>
-                <label>
-                  Clave de Resend
-                  <input
-                    type="password"
-                    autoComplete="new-password"
-                    placeholder={data.mail.ready ? "Dejar vacío para conservar la clave" : "re_…"}
-                    value={mail.token}
-                    onChange={(e) => setMail({ ...mail, token: e.target.value })}
-                  />
-                </label>
-                <div className={s.actions}>
-                  <button
-                    className={s.primary}
-                    onClick={() =>
-                      void perform(async () => {
-                        const r = await post<{ message: string }>({ action: "mail", ...mail });
-                        await load();
-                        setNotice(r.message);
-                      })
-                    }
-                  >
-                    <ShieldCheck />
-                    Guardar conexión
-                  </button>
-                  {data.mail.source === "Panel" && (
+            <div className={c.settings}>
+              {isEmail ? (
+                <section className={c.card}>
+                  <div className={s.bar}>
+                    <h2>
+                      <Mail /> Correo con Resend
+                    </h2>
+                    <span className={c.badge} data-ok={data.mail.ready}>
+                      {data.mail.ready ? "Configurado en " + data.mail.source : "Pendiente"}
+                    </span>
+                  </div>
+                  <ol>
+                    <li>
+                      En{" "}
+                      <a href="https://resend.com/domains" target="_blank" rel="noreferrer">
+                        Dominios de Resend
+                      </a>
+                      , añade el dominio o subdominio de envío. Copia los registros DNS que indica Resend en el
+                      proveedor del dominio y espera a que aparezca «Verified».
+                    </li>
+                    <li>
+                      Crea una{" "}
+                      <a href="https://resend.com/api-keys" target="_blank" rel="noreferrer">
+                        clave de solo envío
+                      </a>{" "}
+                      para ese dominio. Pégala abajo y guarda el remitente. Las claves restringidas requieren
+                      comprobar el dominio en Resend.
+                    </li>
+                    <li>
+                      Revisa la cuota de tu cuenta antes de enviar. Si tu lista supera el límite, divide el público
+                      por país o etapa. Usa Historial para pausar y reanudar.
+                    </li>
+                  </ol>
+                  <label>
+                    Remitente verificado
+                    <input
+                      type="email"
+                      placeholder="novedades@gimnasiodelcerebro.com"
+                      value={mail.from}
+                      onChange={(e) => setMail({ ...mail, from: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Recibir respuestas en (opcional)
+                    <input
+                      type="email"
+                      value={mail.reply}
+                      onChange={(e) => setMail({ ...mail, reply: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Clave de Resend
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      placeholder={data.mail.ready ? "Dejar vacío para conservar la clave" : "re_…"}
+                      value={mail.token}
+                      onChange={(e) => setMail({ ...mail, token: e.target.value })}
+                    />
+                  </label>
+                  <div className={s.actions}>
                     <button
+                      className={s.primary}
                       onClick={() =>
                         void perform(async () => {
-                          if (window.confirm("¿Quitar la clave del panel y volver a los ajustes de Seenode?")) {
-                            await post({ action: "clearMail", confirm: true });
-                            await load();
-                          }
+                          const r = await post<{ message: string }>({ action: "mail", ...mail });
+                          await load();
+                          setNotice(r.message);
                         })
                       }
                     >
-                      Desconectar
+                      <ShieldCheck />
+                      Guardar conexión
                     </button>
-                  )}
-                </div>
-                <details>
-                  <summary>Configurar desde Seenode</summary>
-                  <p>
-                    En Gimnasio-del-Cerebro → Entornos, guarda MAILING_API_KEY como secreto y define MAILING_FROM y,
-                    si hace falta, MAILING_REPLY_TO. Despliega de nuevo. La configuración guardada aquí tiene
-                    prioridad y se cifra en el servidor.
-                  </p>
-                </details>
-              </section>
-              <section className={c.card}>
-                <div className={s.bar}>
-                  <h2>
-                    <MessageCircle /> WhatsApp Business
-                  </h2>
-                  <span className={c.badge} data-ok={data.whatsapp}>
-                    {data.whatsapp ? "Vinculado" : "Pendiente"}
-                  </span>
-                </div>
-                <ol>
-                  <li>
-                    Abre <a href="/admin/meta">Conectar con Meta</a> y elige WhatsApp. Vincula la cuenta de empresa,
-                    el número y la aplicación con los permisos de mensajería y administración de WhatsApp.
-                  </li>
-                  <li>
-                    Verifica el webhook y activa la suscripción a mensajes. El chat por QR sirve para conversaciones
-                    individuales. Las campañas usan la API de Meta.
-                  </li>
-                  <li>
-                    Crea en{" "}
-                    <a
-                      href="https://business.facebook.com/wa/manage/message-templates/"
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      WhatsApp Manager
-                    </a>{" "}
-                    una plantilla de marketing de texto, sin archivos ni enlaces dinámicos. Puedes usar una vez{" "}
-                    <code>{"{{1}}"}</code> para el nombre. Incluye «Responde BAJA para salir» en el cuerpo.
-                  </li>
-                  <li>
-                    Cuando esté aprobada, vuelve a Crear campaña, selecciona WhatsApp y pulsa «Cargar plantillas de
-                    Meta». Revisa el idioma y los destinatarios antes de confirmar.
-                  </li>
-                </ol>
-                <a className={s.primary} href="/admin/meta">
-                  Conectar con Meta <ArrowUpRight />
-                </a>
-                <div className={c.receipt}>
-                  <h3>
-                    <CheckCircle2 /> Gestión de bajas
-                  </h3>
-                  <p>
-                    Una respuesta BAJA o STOP al número conectado bloquea ese número para campañas futuras. En
-                    correo, cada persona tiene un enlace de baja. También puedes registrar una baja desde
-                    Destinatarios.
-                  </p>
-                </div>
-              </section>
+                    {data.mail.source === "Panel" && (
+                      <button
+                        onClick={() =>
+                          void perform(async () => {
+                            if (window.confirm("¿Quitar la clave del panel y volver a los ajustes de Seenode?")) {
+                              await post({ action: "clearMail", confirm: true });
+                              await load();
+                            }
+                          })
+                        }
+                      >
+                        Desconectar
+                      </button>
+                    )}
+                  </div>
+                  <details>
+                    <summary>Configurar desde Seenode</summary>
+                    <p>
+                      En Gimnasio-del-Cerebro → Entornos, guarda MAILING_API_KEY como secreto y define MAILING_FROM
+                      y, si hace falta, MAILING_REPLY_TO. Despliega de nuevo. La configuración guardada aquí tiene
+                      prioridad y se cifra en el servidor.
+                    </p>
+                  </details>
+                </section>
+              ) : (
+                <section className={c.card}>
+                  <div className={s.bar}>
+                    <h2>
+                      <MessageCircle /> WhatsApp Business
+                    </h2>
+                    <span className={c.badge} data-ok={data.whatsapp}>
+                      {data.whatsapp ? "Vinculado" : "Pendiente"}
+                    </span>
+                  </div>
+                  <ol>
+                    <li>
+                      Abre <a href="/admin/meta">Conectar con Meta</a> y elige WhatsApp. Vincula la cuenta de
+                      empresa, el número y la aplicación con los permisos de mensajería y administración de
+                      WhatsApp.
+                    </li>
+                    <li>
+                      Verifica el webhook y activa la suscripción a mensajes. El chat por QR sirve para
+                      conversaciones individuales. Las campañas usan la API de Meta.
+                    </li>
+                    <li>
+                      Crea en{" "}
+                      <a
+                        href="https://business.facebook.com/wa/manage/message-templates/"
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        WhatsApp Manager
+                      </a>{" "}
+                      una plantilla de marketing de texto, sin archivos ni enlaces dinámicos. Puedes usar una vez{" "}
+                      <code>{"{{1}}"}</code> para el nombre. Incluye «Responde BAJA para salir» en el cuerpo.
+                    </li>
+                    <li>
+                      Cuando esté aprobada, vuelve a Crear campaña y pulsa «Cargar plantillas de Meta». Revisa el
+                      idioma y los destinatarios antes de confirmar.
+                    </li>
+                  </ol>
+                  <a className={s.primary} href="/admin/meta">
+                    Conectar con Meta <ArrowUpRight />
+                  </a>
+                  <div className={c.receipt}>
+                    <h3>
+                      <CheckCircle2 /> Gestión de bajas
+                    </h3>
+                    <p>
+                      Una respuesta BAJA o STOP al número conectado bloquea ese número para campañas futuras.
+                      También puedes registrar una baja desde Destinatarios.
+                    </p>
+                  </div>
+                </section>
+              )}
             </div>
           )}
         </fieldset>

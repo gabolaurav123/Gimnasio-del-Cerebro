@@ -17,6 +17,21 @@ const specSchema = z.object({
   template: z.string().max(520),
   language: z.string().max(25),
   personal: z.boolean(),
+  preheader: z.string().max(155).optional(),
+  headline: z.string().max(95).optional(),
+  challenge: z.string().max(320).optional(),
+  hint: z.string().max(400).optional(),
+  button: z.string().max(55).optional(),
+  destination: z
+    .enum([
+      "entrenamientos",
+      "entrenamientos/neuroretos",
+      "entrenamientos/neurofitness-active",
+      "agenda",
+      "contacto",
+      "blog",
+    ])
+    .optional(),
 });
 export type Spec = z.infer<typeof specSchema>;
 export function selected(p: Contact, s: Spec) {
@@ -37,8 +52,13 @@ export function review(people: Contact[], spec: Spec) {
 }
 async function checkProvider(sql: DB, spec: Spec) {
   if (spec.channel === "email") {
-    if (!spec.subject || /[\r\n]/.test(spec.subject) || !spec.content)
-      throw new DirectoryError("Completa el asunto y el mensaje.");
+    if (
+      !spec.subject ||
+      /[\r\n]/.test(spec.subject) ||
+      !spec.content ||
+      (spec.template === "memory-v1" && !spec.challenge?.trim())
+    )
+      throw new DirectoryError("Revisa el asunto, el mensaje y las instrucciones del reto.");
     const from = await requireMail(sql);
     return hash(from.from + "/" + from.reply);
   }
@@ -180,7 +200,7 @@ export async function tick(sql: DB) {
       const name = clean(p.name, 120);
       const provider =
         spec.channel === "email"
-          ? await sendEmail(sql, p.email, name, spec.subject, spec.content, next.id)
+          ? await sendEmail(sql, p.email, name, spec.subject, spec.content, next.id, spec)
           : await sendTemplate(sql, p.whatsapp, name, {
               name: spec.template,
               language: spec.language,

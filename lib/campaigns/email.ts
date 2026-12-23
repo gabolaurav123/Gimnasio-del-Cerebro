@@ -1,3 +1,4 @@
+import { renderLetter, type Design } from "./letter";
 import { openMail, sealMail } from "../inbox/meta";
 import { DirectoryError, clean } from "../inbox/intake.mjs";
 import { type DB, hash } from "./contacts";
@@ -73,35 +74,34 @@ export async function requireMail(sql: DB) {
   if (!valid(data)) throw new DirectoryError("Completa la conexión de correo antes de enviar.");
   return data;
 }
-const escape = (s: string) =>
-  s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-export function message(from: Settings, to: string, name: string, subject: string, content: string, id: string) {
-  // Keep old links valid across hosting changes and never use a request's Host header.
+export function message(
+  from: Settings,
+  to: string,
+  name: string,
+  subject: string,
+  content: string,
+  id: string,
+  design: Design = {},
+) {
   const url = "https://gimnasiodelcerebro.com/api/campanas/baja?t=" + id;
-  const render = (s: string) => s.replaceAll("{{nombre}}", () => name || "amigo");
-  const body = render(content);
-  const paragraphs = escape(body)
-    .replace(
-      /https:\/\/[^\s<>"&]+(?:&amp;[^\s<>"&]+)*/gi,
-      (s) => '<a href="' + s + '" style="color:#1165aa">' + s + "</a>",
-    )
-    .replaceAll("\n", "<br>");
+  const rendered = renderLetter({ ...design, subject, content }, name, url);
   return {
     from: "Gimnasio del Cerebro <" + from.from + ">",
     to: [to],
-    subject: render(subject),
+    ...rendered,
     reply_to: from.reply || undefined,
-    html:
-      '<div style="font-family:Arial,sans-serif;background:#edf4fb;padding:24px"><div style="max-width:570px;margin:auto;background:white;border-radius:12px;overflow:hidden"><div style="background:#0b284e;color:white;padding:24px;font-size:18px"><b>Gimnasio del Cerebro</b></div><div style="padding:26px;color:#15375a;line-height:1.65">' +
-      paragraphs +
-      '</div><div style="padding:20px 26px;border-top:1px solid #e1ebf5;font-size:13px;color:#445a72">Recibes este correo por tu suscripción a las novedades de Gimnasio del Cerebro. <a href="' +
-      url +
-      '">Dar de baja mi correo</a></div></div></div>',
-    text: "Gimnasio del Cerebro\n\n" + body + "\n\nDar de baja mi correo · " + url,
     headers: { "List-Unsubscribe": "<" + url + ">", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
   };
 }
-export async function sendEmail(sql: DB, to: string, name: string, subject: string, content: string, id: string) {
+export async function sendEmail(
+  sql: DB,
+  to: string,
+  name: string,
+  subject: string,
+  content: string,
+  id: string,
+  design: Design = {},
+) {
   const c = await requireMail(sql);
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST",
@@ -112,7 +112,7 @@ export async function sendEmail(sql: DB, to: string, name: string, subject: stri
       "Content-Type": "application/json",
       "Idempotency-Key": "gdc-" + hash(id),
     },
-    body: JSON.stringify(message(c, to, name, subject, content, id)),
+    body: JSON.stringify(message(c, to, name, subject, content, id, design)),
   });
   if (!r.ok && r.status < 500)
     throw new DirectoryError(

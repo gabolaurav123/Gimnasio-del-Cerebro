@@ -110,7 +110,7 @@ export function Contacts({gym=false,follow=true}:{gym?:boolean;follow?:boolean})
     <div className={s.heading}><div><small>Comunicación · CRM</small><h1>Contactos</h1><p>Una ficha por persona. Selecciona una celda para editarla, usa Tab para avanzar y Enter para guardar.</p></div>
       <div className={s.actions}><button disabled={locked} className={s.primary} onClick={()=>edit(empty)}><Plus/>Nuevo contacto</button>
       <button disabled={locked || !filtered.length} onClick={()=>excel(filtered)}><Download/>Exportar CSV</button></div></div>
-    <div className={s.links}>{follow && <a href={gym?"#consultas":"/admin/consultas"}>Seguimiento de consultas</a>}{gym && <a href="/admin/agenda">Citas</a>}{admin && <><a href="/admin/whatsapp">Chat de WhatsApp</a><a href="/admin/meta">Vincular Meta</a><a href="/admin/campanas">Campañas de correo y WhatsApp</a></>}</div>
+    <div className={s.links}>{follow && <a href={gym?"#consultas":"/admin/consultas"}>Seguimiento de consultas</a>}{gym && <a href="/admin/agenda">Citas</a>}{admin && <><a href="/admin/whatsapp">Chat de WhatsApp</a><a href="/admin/meta">Vincular Meta</a><a href="/admin/mailing">Mailing</a><a href="/admin/campanas">Campañas de WhatsApp</a></>}</div>
     <div className={s.stats}>{[["Todos",rows.length],...stages.map(name=>[name,rows.filter(r=>r.stage===name).length])].map(([name,count],i)=>
       <button type="button" disabled={locked} key={name} aria-pressed={(stage || "Todos")===name} onClick={()=>{setStage(i?String(name):"");setPage(0);}}><span>{name}</span><strong>{count}</strong></button>)}</div>
     <section className={s.box}>
