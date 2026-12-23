@@ -12,6 +12,7 @@ import { sendWhatsAppMessage } from "./whatsapp-bridge";
 import { generateWhatsAppReply } from "./whatsapp-ai-service";
 import { buildWhatsAppUnavailableReply, CRISIS_RESPONSE, getWhatsAppGreeting, isCrisisMessage, isWhatsAppGreeting, isOptOutRequest, needsHumanHandoff } from "./whatsapp-ai-config";
 import { getDirectorySql } from "../db/runtime";
+import { block, isStop } from "./campaigns/contacts";
 import { ingest, fromMessage, senderPhone } from "./inbox/intake.mjs";
 import { getSiteOrigin } from "./site-url";
 
@@ -36,6 +37,7 @@ export async function processIncomingWhatsApp(input: IncomingWhatsAppMessage) {
     messageRecorded = true;
     if (/^\d+(?::\d+)?@(s\.whatsapp\.net|lid)$/.test(input.jid)) {
       const phone = senderPhone(input.jid,input.senderJid || "");
+      if(phone&&(isStop(input.content)||isOptOutRequest(input.content)))await block(await getDirectorySql(),"whatsapp","+"+phone,"Baja por WhatsApp");
       await getDirectorySql().then(sql=>ingest(sql,{channel:"WhatsApp",sender:input.jid,event:input.providerMessageId,
         data:fromMessage(input.content,input.contactName,phone)})).catch(()=>console.warn("contact_sync_error"));
     }

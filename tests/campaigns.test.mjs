@@ -1,0 +1,141 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
+import * as contacts from "../lib/campaigns/contacts.ts";
+import * as intake from "../lib/inbox/intake.mjs";
+
+const sample = {
+  A: "zcrm_10000001",
+  M: "Ejemplo",
+  H: "573001234567",
+  AA: "COLOMBIA",
+  O: "false",
+  AQ: "false",
+  G: "USER@Example.com",
+  AG: "Completo",
+  AF: "No realizado",
+};
+test("Zoho normaliza sin copiar identidad ni fecha de nacimiento", () => {
+  const r = contacts.prepare({ ...sample, I: "1990-01-01", Y: "dato reservado" });
+  assert.equal(r.phone, "+573001234567");
+  assert.equal(r.email, "user@example.com");
+  assert.equal(r.country, "Colombia");
+  assert.equal(r.tags, "Neurofitness Active");
+  assert.equal(r.mailOut || r.waOut || r.review, false);
+  assert.doesNotMatch(JSON.stringify(r), /reservado|1990|zcrm_/);
+});
+test("Bajas y datos dudosos en Zoho se detectan incluso si cambia una columna", () => {
+  assert.throws(() => contacts.prepare({ ...sample, O: "" }));
+  assert.equal(contacts.prepare({ ...sample, O: "true" }).mailOut, true);
+  assert.equal(contacts.prepare({ ...sample, S: "2026-03-20" }).mailOut, true);
+  assert.equal(contacts.prepare({ ...sample, AQ: "true" }).waOut, true);
+  assert.equal(contacts.prepare({ ...sample, review: "true" }).review, true);
+  assert.equal(contacts.prepare({ ...sample, AL: "Revisar" }).review, true);
+  assert.equal(contacts.phoneNumber("315", "Colombia"), "");
+  assert.equal(contacts.phoneNumber("3001234567", ""), "");
+  assert.equal(contacts.phoneNumber("3001234567", "Colombia"), "+573001234567");
+  assert.equal(
+    contacts.fingerprint("whatsapp", "+5491134567890"),
+    contacts.fingerprint("whatsapp", "+541134567890"),
+  );
+  assert.equal(contacts.isStop("  BAJA! "), true);
+  assert.equal(contacts.isStop("¿Cuándo baja el precio?"), false);
+});
+test("No transfiere autorización a otra dirección, ni envía a teléfonos compartidos", async () => {
+  const entry = { ...contacts.prepare(sample), id: "1" };
+  const second = { ...entry, id: "2", email: "other@example.org" };
+  const grants = [
+    { person: "1", channel: "email", target: contacts.fingerprint("email", entry.email) },
+    { person: "1", channel: "whatsapp", target: contacts.fingerprint("whatsapp", entry.phone) },
+  ];
+  const blocks = [];
+  const sql = async ([q]) =>
+    q.includes("crm_consents") ? grants : q.includes("crm_suppressions") ? blocks : [entry, second];
+  let [row] = await contacts.audience(sql);
+  assert.equal(row.mailState, "Disponible");
+  assert.equal(row.waState, "Compartido");
+  blocks.push(grants[0]);
+  [row] = await contacts.audience(sql);
+  assert.equal(row.mailState, "Baja");
+  entry.email = "changed@example.org";
+  [row] = await contacts.audience(sql);
+  assert.equal(row.mailState, "Sin permiso");
+});
+async function isolated(file, deps, scope = {}) {
+  const source = await readFile(new URL("../lib/campaigns/" + file + ".ts", import.meta.url), "utf8");
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  });
+  const target = {
+    exports: {},
+    require: (key) => {
+      assert.ok(key in deps, key);
+      return deps[key];
+    },
+    ...scope,
+  };
+  runInNewContext(outputText, target);
+  return target.exports;
+}
+test("Resend envía un único destino con baja individual, HTML escapado e idempotencia simulada", async () => {
+  const calls = [];
+  const m = await isolated(
+    "email",
+    { "../inbox/intake.mjs": intake, "../inbox/meta": {}, "./contacts": contacts },
+    {
+      process: { env: { MAILING_FROM: "news@example.org", MAILING_API_KEY: "re_dummy_only_for_testing" } },
+      AbortSignal,
+      fetch: async (url, options) => {
+        calls.push({ url, options });
+        return Response.json({ id: "demo" });
+      },
+    },
+  );
+  const id = "f".repeat(64);
+  await m.sendEmail(
+    async () => [],
+    "one@example.org",
+    "<Ana>",
+    "Hola {{nombre}}",
+    "Hola {{nombre}}\n<script>x</script>",
+    id,
+  );
+  assert.equal(calls.length, 1);
+  const body = JSON.parse(calls[0].options.body);
+  assert.deepEqual(body.to, ["one@example.org"]);
+  assert.match(body.html, /&lt;Ana&gt;/);
+  assert.doesNotMatch(body.html, /<script>/);
+  assert.ok(body.text.includes(id));
+  assert.ok(body.headers["List-Unsubscribe"].includes(id));
+  assert.equal(body.headers["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click");
+  assert.ok(calls[0].options.headers["Idempotency-Key"]);
+});
+test("Una revisión fija mensaje, canal y destinatarios, y excluye bajas", async () => {
+  const jobs = await isolated("jobs", {
+    "../inbox/intake.mjs": intake,
+    "../inbox/meta": {},
+    "./contacts": contacts,
+    "./email": {},
+    "node:crypto": await import("node:crypto"),
+    zod: await import("zod"),
+  });
+  const p = {
+    id: "p1",
+    revision: 1,
+    country: "Argentina",
+    channels: "Zoho",
+    mailState: "Disponible",
+    waState: "Sin permiso",
+    email: "qa@example.com",
+  };
+  const spec = { source: "Zoho", channel: "email", country: "Argentina", content: "Hola" };
+  const list = [p, { ...p, id: "p2", mailState: "Baja" }, { ...p, id: "p3", channels: "Web" }];
+  const first = jobs.review(list, spec);
+  assert.equal(first.count, 1);
+  assert.notEqual(jobs.review(list, { ...spec, content: "Cambio" }).digest, first.digest);
+  assert.equal(jobs.review(list, { ...spec, channel: "whatsapp" }).count, 0);
+  p.revision++;
+  assert.notEqual(jobs.review(list, spec).digest, first.digest);
+});

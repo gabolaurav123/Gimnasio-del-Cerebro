@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type postgres from "postgres";
 import { clean, DirectoryError, fromForm, fromMessage, ingest, initDirectory } from "./intake.mjs";
+import {block,isStop} from "../campaigns/contacts";
 import { brand, database, origin } from "./site";
 import { access, body, failure, json, privateHeaders, readBytes } from "./http";
 
@@ -18,24 +19,27 @@ function channelName(value:unknown):Channel {
 }
 function numeric(value:unknown) { return typeof value==="string" && /^\d{4,32}$/.test(value) ? value : ""; }
 const digest = (key:string|Buffer, content:string|Buffer) => createHmac("sha256",key).update(content).digest();
-function key(channel:Channel, purpose:string) {
+function key(channel:Channel|"mail", purpose:string) {
   const base=process.env.META_ENCRYPTION_KEY?.trim() || process.env.SESSION_SECRET?.trim();
   if(!base || base.length<32) throw new DirectoryError("Configura una clave de cifrado de 32 caracteres en el servidor.",503);
   return digest(base,brand+"/meta/v1/"+channel+"/"+purpose);
 }
-function seal(c:Credentials) {
+export function sealMail(value:Record<string,string>){return seal({...value,channel:"mail"});}
+export function openMail(vault:string){return unlock("mail",vault) as Record<string,string>;}
+function seal(c:Credentials|{channel:"mail"}) {
   const iv=randomBytes(12);
   const cipher=createCipheriv("aes-256-gcm",key(c.channel,"vault"),iv);
   const ciphertext=Buffer.concat([cipher.update(JSON.stringify(c),"utf8"),cipher.final()]);
   return Buffer.concat([iv,cipher.getAuthTag(),ciphertext]).toString("base64");
 }
-function open(channel:Channel, vault:string):Credentials {
+function open(channel:Channel, vault:string):Credentials {return unlock(channel,vault) as Credentials;}
+function unlock(channel:Channel|"mail", vault:string):unknown {
   try {
     const data=Buffer.from(vault,"base64");
     const decipher=createDecipheriv("aes-256-gcm",key(channel,"vault"),data.subarray(0,12));
     decipher.setAuthTag(data.subarray(12,28));
     return JSON.parse(Buffer.concat([decipher.update(data.subarray(28)),decipher.final()]).toString());
-  } catch { throw new DirectoryError("La clave del servidor cambió. Carga las credenciales de Meta otra vez.",409); }
+  } catch { throw new DirectoryError("La clave del servidor cambió. Vuelve a cargar las credenciales.",409); }
 }
 function equal(left:string,right:string) {
   const a=Buffer.from(left), b=Buffer.from(right);
@@ -58,6 +62,46 @@ async function graph(c:Credentials, path:string, params:Record<string,string>, p
       "Meta rechazó la solicitud"+(code?" ("+code+")":"")+". Revisa permisos, identificadores y secreto de la app.",422);
   }
   return payload;
+}
+
+
+async function business(sql:postgres.Sql){
+  const [row]=await sql`SELECT * FROM crm_meta WHERE channel='whatsapp'`;
+  if(!row?.verified||!row.subscribed||row.failure)throw new DirectoryError("Revisa el webhook y la suscripción en Conectar con Meta.");
+  return open("whatsapp",row.vault);
+}
+export async function marketingTemplates(sql:postgres.Sql) {
+  const c=await business(sql);
+  const result=await graph(c,c.account+"/message_templates",{fields:"name,language,status,components,category",limit:"100"});
+  return items(result.data).flatMap(t=>{
+    if(t.status!=="APPROVED"||t.category!=="MARKETING"||typeof t.name!=="string"||typeof t.language!=="string")return [];
+    const parts=items(t.components),body=parts.find(p=>p.type==="BODY");
+    const text=typeof body?.text==="string"?body.text:"";
+    if(!text||!/\bbaja\b/i.test(text)||text.replace("{{1}}","").includes("{{"))return [];
+    for (const part of parts){
+      if(part.type==="HEADER"&&part.format!=="TEXT")return [];
+      if(!["BODY","HEADER","FOOTER","BUTTONS"].includes(String(part.type)))return [];
+      if(part.type!=="BODY"&&JSON.stringify(part).includes("{{"))return [];
+      if(part.type==="BUTTONS"&&items(part.buttons).some(b=>!["QUICK_REPLY","URL","PHONE_NUMBER"].includes(String(b.type))))return [];
+    }
+    const preview=parts.flatMap(p=>p.type==="BUTTONS"?items(p.buttons).map(b=>[b.text,b.url,b.phone_number].filter(Boolean).join(" · ")):[p.text]).join("\n");
+    return [{name:t.name,language:t.language,text,preview,personal:text.includes("{{1}}")}];
+  });
+}
+export async function sendTemplate(sql:postgres.Sql,number:string,name:string,t:{name:string;language:string;personal:boolean}){
+  const c=await business(sql);
+  const proof=digest(c.secret,c.token).toString("hex");
+  const template={name:t.name,language:{code:t.language},components:t.personal?[{type:"body",parameters:[{type:"text",text:name||"amigo"}]}]:[]};
+  const r=await fetch("https://graph.facebook.com/v26.0/"+c.phone+"/messages?appsecret_proof="+proof,{
+    method:"POST",headers:{Authorization:"Bearer "+c.token,"Content-Type":"application/json"},
+    body:JSON.stringify({messaging_product:"whatsapp",to:number.replace(/^\+/,""),type:"template",template}),
+    redirect:"error",signal:AbortSignal.timeout(12000)
+  });
+  const payload=object(await r.json().catch(()=>null));
+  if(!r.ok&&r.status<500)throw new DirectoryError("Meta rechazó el envío ("+(Number(object(payload.error).code)||r.status)+"). Revisa la plantilla, los permisos y el límite de tu cuenta.",422);
+  const id=clean(items(payload.messages)[0]?.id,250);
+  if(!r.ok||!id)throw new Error();
+  return id;
 }
 
 async function validate(c:Credentials) {
@@ -151,6 +195,8 @@ async function deliver(sql:postgres.Sql,c:Credentials,payload:Item) {
           const contact=items(value.contacts).find(item=>item.wa_id===sender);
           const profile=clean(object(contact?.profile).name);
           const text=clean(object(message.button).text || object(message.image).caption || object(message.document).caption || object(message.video).caption,12000);
+          const response=clean(object(message.text).body||object(message.button).text||object(object(message.interactive).button_reply).title,12000);
+          if(isStop(response))await block(sql,"whatsapp","+"+sender,"Baja por WhatsApp");
           const card=items(message.contacts)[0];
           const data=fromMessage(typeof object(message.text).body==="string" ? String(object(message.text).body) : text,profile,sender);
           if(card) {

@@ -1,0 +1,24 @@
+import { timingSafeEqual } from "node:crypto";
+import { database } from "../../../../lib/inbox/site";
+import { init } from "../../../../lib/campaigns/contacts";
+import { tick } from "../../../../lib/campaigns/jobs";
+import { failure, json } from "../../../../lib/inbox/http";
+let busy = false;
+export async function POST(request: Request) {
+  const token = process.env.CAMPAIGN_WORKER_TOKEN;
+  const expected = Buffer.from("Bearer " + token),
+    given = Buffer.from(request.headers.get("authorization") || "");
+  if (!token || expected.length !== given.length || !timingSafeEqual(expected, given))
+    return new Response(null, { status: 403 });
+  if (busy) return json({ active: false });
+  busy = true;
+  try {
+    const sql = await database();
+    await init(sql);
+    return json({ active: await tick(sql) });
+  } catch (e) {
+    return failure(e);
+  } finally {
+    busy = false;
+  }
+}

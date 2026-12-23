@@ -16,6 +16,7 @@ function harness({ mode = "AI", enabled = true, failAI = false, duplicate = fals
   const state = { mode, failAI, sent: [], recorded: [], modeChanges: [], aiCalls: 0, catalogCalls: 0 };
   const conversation = () => ({ id: "conversation-1", jid: "123456789@s.whatsapp.net", phoneNumber: "123456789", mode: state.mode, productInterest: null });
   const modules = {
+    "./campaigns/contacts": { isStop: policy.isOptOutRequest, block: async (_sql,channel,number) => {state.blocked={channel,number};} },
     "../db/runtime": { getDirectorySql: async () => ({}) },
     "./inbox/intake.mjs": { senderPhone, fromMessage, ingest: async (_sql, item) => { state.contact = item; } },
     "../db/repository": {
@@ -52,6 +53,13 @@ function harness({ mode = "AI", enabled = true, failAI = false, duplicate = fals
     receive: (content) => exports.processIncomingWhatsApp({ providerMessageId: `in-${state.sent.length}`, jid: "123456789@s.whatsapp.net", phoneNumber: "123456789", contactName: "Prueba", content, receivedAt: new Date().toISOString() }),
   };
 }
+
+test("una baja del chat conserva el bloqueo del número para campañas", async () => {
+  const {state,receive}=harness({mode:"HUMAN"});
+  await receive("BAJA");
+  assert.equal(state.blocked?.channel,"whatsapp");
+  assert.equal(state.blocked?.number,"+123456789");
+});
 
 test("Hola recibe la bienvenida con consultas y catálogo aunque OpenAI no esté disponible", async () => {
   const { state, receive } = harness({ failAI: true });

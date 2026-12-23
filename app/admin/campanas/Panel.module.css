@@ -1,0 +1,385 @@
+.root {
+  scroll-margin-top: 90px;
+  overflow-wrap: anywhere;
+}
+.fieldset {
+  min-width: 0;
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+.metrics,
+.layout,
+.two,
+.filters {
+  display: grid;
+  gap: 15px;
+  min-width: 0;
+}
+.metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 18px 0;
+}
+.root .metrics button {
+  display: grid;
+  text-align: left;
+  justify-content: stretch;
+  padding: 17px 19px;
+  gap: 8px;
+  border-radius: 15px;
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  color: var(--muted);
+}
+.metrics button span,
+.root .link,
+.card h2,
+.card h3 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.metrics button strong {
+  font-size: 29px;
+  color: var(--ink);
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.metrics button svg {
+  color: var(--accent);
+}
+.root .link,
+.card a:not([class]) {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-weight: 650;
+}
+.tabs,
+.switcher,
+.alert,
+.job {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.tabs {
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 18px;
+  padding-bottom: 12px;
+}
+.root .tabs button {
+  background: transparent;
+  border-color: transparent;
+}
+.root :is(.tabs, .switcher) button[aria-pressed="true"] {
+  background: var(--ink);
+  color: white;
+}
+.alert,
+.error,
+.success,
+.receipt {
+  padding: 14px 18px;
+  background: #fff7e4;
+  color: #775210;
+  border-radius: 12px;
+  margin: 14px 0;
+  border: 1px solid #efe0b8;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.alert {
+  justify-content: space-between;
+}
+.root .alert button {
+  padding: 4px 11px;
+  min-height: 31px;
+  border-color: #efdfb4;
+  background: #fffdf6;
+}
+.root .error {
+  color: #872e3c;
+  background: #fff2f3;
+  border-color: #f6cdd2;
+}
+.root .success {
+  color: #075f4b;
+  background: #ecfaf4;
+  border-color: #b8e3d3;
+}
+.layout {
+  grid-template-columns: minmax(0, 1.25fr) minmax(290px, 1fr);
+  align-items: start;
+}
+.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.filters {
+  grid-template-columns: 2fr 1fr 1fr;
+}
+.card {
+  padding: clamp(17px, 2vw, 28px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+  min-width: 0;
+  box-shadow: var(--shadow);
+  display: grid;
+  gap: 17px;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+.card :is(h2, h3, p) {
+  margin: 0;
+  letter-spacing: normal;
+}
+.card h2 {
+  font-size: 19px;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.card h3 {
+  font-size: 15px;
+  font-weight: 720;
+}
+.card p,
+.card li {
+  color: var(--muted);
+  line-height: 1.65;
+  font-size: 13px;
+}
+.card ol,
+.card ul {
+  margin: 0;
+  padding-left: 21px;
+}
+.card ol {
+  list-style: decimal;
+}
+.card li + li {
+  margin-top: 9px;
+}
+.card li::marker {
+  font-weight: bold;
+  color: var(--accent);
+}
+.card summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 650;
+  font-size: 13px;
+}
+.card details p,
+.card details div {
+  margin-top: 9px;
+}
+.card label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 650;
+  min-width: 0;
+}
+.card label :is(input:not([type="checkbox"]), select, textarea) {
+  border: 1px solid #bfd0e0;
+  border-radius: 9px;
+  padding: 10px 11px;
+  width: 100%;
+  font: inherit;
+  font-weight: 450;
+  min-height: 43px;
+  background: #fbfdff;
+  color: var(--ink);
+  min-width: 0;
+  max-width: 100%;
+}
+.card textarea {
+  resize: vertical;
+  line-height: 1.6;
+}
+.card label.check {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.check input {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  accent-color: var(--accent);
+}
+.card code {
+  color: var(--accent);
+}
+.switcher button {
+  flex: 1;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 20px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 650;
+  background: #f0f3f9;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.badge[data-ok="true"] {
+  background: #def6ed;
+  color: #0b6a52;
+}
+.count {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  color: var(--muted);
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+.count strong {
+  color: var(--accent);
+  font-size: 34px;
+  letter-spacing: -0.05em;
+}
+.mock {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.mock strong {
+  display: block;
+  background: #0b284e;
+  color: #fff;
+  padding: 15px 19px;
+  font-size: 15px;
+}
+.mock[data-channel="whatsapp"] strong {
+  background: #096753;
+}
+.mock div,
+.message {
+  white-space: pre-line;
+  padding: 19px;
+  line-height: 1.7;
+  font-size: 14px;
+  max-height: 420px;
+  overflow: auto;
+}
+.mock[data-channel="whatsapp"] div {
+  background: #edfaf2;
+}
+.mock small {
+  display: block;
+  color: var(--muted);
+  padding: 14px 19px;
+  border-top: 1px solid var(--line);
+}
+.receipt,
+.none {
+  background: #f3f9ff;
+  border-color: var(--line);
+  color: var(--ink);
+  display: grid;
+  gap: 9px;
+}
+.none {
+  padding: 45px;
+  text-align: center;
+  border-radius: 12px;
+}
+.scroll {
+  overflow-x: auto;
+}
+.root .scroll table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 730px;
+  font-size: 13px;
+  text-align: left;
+}
+.scroll :is(th, td) {
+  padding: 12px 10px;
+  border-bottom: 1px solid var(--line);
+  max-width: 250px;
+}
+.scroll th {
+  background: #edf5ff;
+}
+.scroll small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.root .scroll button {
+  padding: 6px 10px;
+  min-height: 32px;
+  white-space: nowrap;
+}
+.job {
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+  gap: 12px;
+}
+.job > div:first-child {
+  display: grid;
+  gap: 7px;
+  justify-items: start;
+  min-width: 0;
+  flex: 1 1 350px;
+}
+.job progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.working {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  padding: 12px 20px;
+  border-radius: 9px;
+  background: var(--ink);
+  color: white;
+  z-index: 4;
+}
+@media (max-width: 1080px) {
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .layout,
+  .fieldset > .two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 650px) {
+  .two,
+  .filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .root .metrics button {
+    padding: 12px;
+    font-size: 12px;
+  }
+  .metrics {
+    gap: 8px;
+  }
+  .metrics button strong {
+    font-size: 24px;
+  }
+  .root .tabs button {
+    padding: 7px 8px;
+    font-size: 12px;
+  }
+  .tabs {
+    gap: 3px;
+  }
+  .card {
+    gap: 14px;
+  }
+}
