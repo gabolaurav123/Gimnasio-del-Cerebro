@@ -107,7 +107,7 @@ test("Resend envía un único destino con baja individual, HTML escapado e idemp
   assert.deepEqual(body.to, ["one@example.org"]);
   assert.match(body.html, /&lt;Ana&gt;/);
   assert.doesNotMatch(body.html, /<script>/);
-  assert.ok(body.text.includes(id));
+  assert.ok(body.text.includes("https://gimnasiodelcerebro.com/api/campanas/baja?t=" + id));
   assert.ok(body.headers["List-Unsubscribe"].includes(id));
   assert.equal(body.headers["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click");
   assert.ok(calls[0].options.headers["Idempotency-Key"]);

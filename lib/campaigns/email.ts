@@ -76,10 +76,8 @@ export async function requireMail(sql: DB) {
 const escape = (s: string) =>
   s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 export function message(from: Settings, to: string, name: string, subject: string, content: string, id: string) {
-  const origin = process.env.SITE_URL?.trim().replace(/\/+$/, "") || "https://gimnasiodelcerebro.com";
-  if (!/^https:\/\/(?:www\.)?gimnasiodelcerebro\.com$/i.test(origin))
-    throw new DirectoryError("Configura SITE_URL con el dominio público del Gimnasio.");
-  const url = origin + "/api/campanas/baja?t=" + id;
+  // Keep old links valid across hosting changes and never use a request's Host header.
+  const url = "https://gimnasiodelcerebro.com/api/campanas/baja?t=" + id;
   const render = (s: string) => s.replaceAll("{{nombre}}", () => name || "amigo");
   const body = render(content);
   const paragraphs = escape(body)
