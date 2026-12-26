@@ -2,7 +2,8 @@ import { access, failure, json, readBytes } from "../../../../lib/inbox/http";
 import { DirectoryError } from "../../../../lib/inbox/intake.mjs";
 import { marketingTemplates } from "../../../../lib/inbox/meta";
 import { init, audience, permission, importZoho } from "../../../../lib/campaigns/contacts";
-import { saveMail, mailStatus } from "../../../../lib/campaigns/email";
+import { budget } from "../../../../lib/campaigns/quota";
+import { saveMail, mailStatus, verifyMail } from "../../../../lib/campaigns/email";
 import { campaigns, manage, save } from "../../../../lib/campaigns/jobs";
 export async function GET(request: Request) {
   try {
@@ -15,6 +16,7 @@ export async function GET(request: Request) {
     return json({
       people: await audience(sql),
       mail: await mailStatus(sql),
+      quota: await budget(sql),
       whatsapp: !!(wa?.verified && wa?.subscribed && !wa?.failure),
       worker: !!process.env.CAMPAIGN_WORKER_TOKEN,
       jobs: await campaigns(sql),
@@ -43,9 +45,12 @@ export async function POST(request: Request) {
         return json(await importZoho(sql, data));
       case "mail":
         return json(await saveMail(sql, data));
+      case "verifyMail":
+        if (data.confirm !== true) throw new DirectoryError("Confirma la prueba de conexión.");
+        return json(await verifyMail(sql));
       case "clearMail":
         if (data.confirm !== true) throw new DirectoryError("Confirma la desconexión.");
-        await sql`DELETE FROM crm_mail_config WHERE key='resend'`;
+        await sql`DELETE FROM crm_mail_config WHERE key IN ('resend','resend-check')`;
         return json({ ok: true });
       case "permission":
         await permission(sql, data);

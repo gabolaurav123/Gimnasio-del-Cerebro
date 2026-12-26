@@ -552,3 +552,44 @@
     font-size: 21px;
   }
 }
+
+.guide {
+  margin: 0 0 16px;
+  padding: 13px 17px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  color: var(--ink);
+  line-height: 1.6;
+}
+.guide summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--accent);
+}
+.guide ol {
+  max-width: 96ch;
+  list-style: decimal;
+  margin: 14px 0;
+  padding-left: 23px;
+}
+.guide li + li {
+  margin-top: 10px;
+}
+.guide p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.quota {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  border-radius: 9px;
+  font-size: 13px;
+  background: #edf6ff;
+  color: #0b4c81;
+  padding: 10px 12px;
+  font-variant-numeric: tabular-nums;
+}

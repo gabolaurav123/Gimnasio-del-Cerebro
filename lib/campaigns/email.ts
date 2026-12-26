@@ -1,3 +1,4 @@
+import { claim, release, MailWait, fromLimit } from "./quota";
 import { renderLetter, type Design } from "./letter";
 import { openMail, sealMail } from "../inbox/meta";
 import { DirectoryError, clean } from "../inbox/intake.mjs";
@@ -19,12 +20,19 @@ async function config(sql: DB) {
     source: "Seenode",
   };
 }
+const proof = (c: Settings) => hash(JSON.stringify([c.from, c.reply, c.token]));
+async function tested(sql: DB, c: Settings) {
+  const [r] = await sql`SELECT updated FROM crm_mail_config WHERE key='resend-check' AND vault=${proof(c)}`;
+  return r?.updated || null;
+}
 export async function mailStatus(sql: DB) {
   try {
     const c = await config(sql);
-    return { ready: valid(c), from: c.from, reply: c.reply, source: c.source };
+    const configured = valid(c);
+    const checkedAt = configured ? await tested(sql, c) : null;
+    return { ready: !!checkedAt, configured, checkedAt, from: c.from, reply: c.reply, source: c.source };
   } catch {
-    return { ready: false, from: "", reply: "", source: "Revisar clave de cifrado" };
+    return { ready: false, configured: false, checkedAt: null, from: "", reply: "", source: "Revisar clave de cifrado" };
   }
 }
 export async function saveMail(sql: DB, input: Record<string, unknown>) {
@@ -65,13 +73,15 @@ export async function saveMail(sql: DB, input: Record<string, unknown>) {
     ON CONFLICT(key) DO UPDATE SET vault=excluded.vault,updated=now()`;
   return {
     message: result.ok
-      ? "Dominio verificado y remitente guardado."
-      : "Clave de solo envío guardada. Confirma en Resend que el dominio figure como Verified.",
+      ? "Dominio verificado y remitente guardado. Comprueba la conexión con el simulador."
+      : "Clave de solo envío guardada. Cuando Resend marque el dominio como Verified, prueba la conexión.",
   };
 }
-export async function requireMail(sql: DB) {
+export async function requireMail(sql: DB, check = true) {
   const data = await config(sql);
   if (!valid(data)) throw new DirectoryError("Completa la conexión de correo antes de enviar.");
+  if (check && !(await tested(sql, data)))
+    throw new DirectoryError("Prueba la conexión en Mailing antes de habilitar los envíos.");
   return data;
 }
 export function message(
@@ -101,8 +111,15 @@ export async function sendEmail(
   content: string,
   id: string,
   design: Design = {},
+  expectedSender?: string,
 ) {
   const c = await requireMail(sql);
+  if (expectedSender && expectedSender !== hash(c.from + "/" + c.reply))
+    throw new DirectoryError("Cambió el remitente. Revisa la conexión original.");
+  return deliver(c, message(c, to, name, subject, content, id, design), id);
+}
+
+async function deliver(c: Settings, body: unknown, id: string) {
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST",
     redirect: "error",
@@ -112,8 +129,15 @@ export async function sendEmail(
       "Content-Type": "application/json",
       "Idempotency-Key": "gdc-" + hash(id),
     },
-    body: JSON.stringify(message(c, to, name, subject, content, id, design)),
+    body: JSON.stringify(body),
   });
+  if (r.status === 429) {
+    const reason = (await r.json().catch(() => null)) as { name?: string } | null;
+    throw fromLimit(reason?.name || "", r.headers.get("retry-after"));
+  }
+  if (r.status === 401 || r.status === 403) {
+    throw new DirectoryError("Resend no autorizó el envío. Revisa la clave, su dominio y el estado Verified del remitente.", 422);
+  }
   if (!r.ok && r.status < 500)
     throw new DirectoryError(
       "Resend rechazó la solicitud (" + r.status + "). Revisa el remitente, la cuota y la clave.",
@@ -122,4 +146,33 @@ export async function sendEmail(
   const res = (await r.json()) as { id?: string };
   if (!r.ok || !res?.id) throw new Error();
   return clean(res.id);
+}
+
+// The simulator address and message cannot be supplied by the caller.
+// Never send a draft, a contact or a real unsubscribe token during verification.
+export async function verifyMail(sql: DB) {
+  const c = await requireMail(sql, false);
+  const slot = await sql.begin((tx) => claim(tx, true));
+  if (slot instanceof MailWait)
+    throw new DirectoryError(slot.reason === "rate" ? "Espera un minuto entre pruebas." : slot.message, 429);
+  try {
+    await deliver(c, {
+      from: "Gimnasio del Cerebro <" + c.from + ">",
+      to: ["delivered@resend.dev"],
+      subject: "Prueba técnica de Mailing · Gimnasio del Cerebro",
+      text: "Prueba de integración con el simulador de Resend.",
+      reply_to: c.reply || undefined,
+    }, "probe-" + proof(c) + "-" + Math.floor(Date.now() / 60000));
+  } catch (e) {
+    if (e instanceof MailWait || e instanceof DirectoryError) {
+      await release(sql, slot);
+      if (e instanceof MailWait) throw new DirectoryError(e.message + " Inténtalo más tarde.", 429);
+      await sql`DELETE FROM crm_mail_config WHERE key='resend-check' AND vault=${proof(c)}`;
+      throw e;
+    }
+    throw new DirectoryError("No se pudo confirmar la prueba. Revisa el registro de Resend antes de repetirla.", 502);
+  }
+  await sql`INSERT INTO crm_mail_config(key,vault) VALUES ('resend-check',${proof(c)})
+    ON CONFLICT (key) DO UPDATE SET vault=excluded.vault,updated=now()`;
+  return { message: "Resend aceptó la prueba técnica. Ya puedes revisar y confirmar tus campañas." };
 }

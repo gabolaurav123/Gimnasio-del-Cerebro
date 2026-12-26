@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as letter from "../lib/campaigns/letter.ts";
 import * as contacts from "../lib/campaigns/contacts.ts";
+import * as quota from "../lib/campaigns/quota.ts";
 import * as intake from "../lib/inbox/intake.mjs";
 
 const sample = {
@@ -84,7 +85,7 @@ test("Resend envía un único destino con baja individual, HTML escapado e idemp
   const calls = [];
   const m = await isolated(
     "email",
-    { "../inbox/intake.mjs": intake, "../inbox/meta": {}, "./contacts": contacts, "./letter": letter },
+    { "../inbox/intake.mjs": intake, "../inbox/meta": {}, "./contacts": contacts, "./letter": letter, "./quota": quota },
     {
       process: { env: { MAILING_FROM: "news@example.org", MAILING_API_KEY: "re_dummy_only_for_testing" } },
       AbortSignal,
@@ -96,7 +97,7 @@ test("Resend envía un único destino con baja individual, HTML escapado e idemp
   );
   const id = "f".repeat(64);
   await m.sendEmail(
-    async () => [],
+    async ([query]) => query.includes("resend-check") ? [{ updated: "verified" }] : [],
     "one@example.org",
     "<Ana>",
     "Hola {{nombre}}",
@@ -119,6 +120,7 @@ test("Una revisión fija mensaje, canal y destinatarios, y excluye bajas", async
     "../inbox/meta": {},
     "./contacts": contacts,
     "./email": {},
+    "./quota": quota,
     "node:crypto": await import("node:crypto"),
     zod: await import("zod"),
   });
@@ -172,4 +174,56 @@ test("El editor escapa los textos y restringe el destino del botón al sitio", (
   assert.doesNotMatch(bad.html, /<script>|<img src=x|example\.invalid/);
   const basic = letter.renderLetter({ content: "Hola", subject: "Normal" }, "María");
   assert.doesNotMatch(basic.html, /reto-memoria|AHORA, SIN MIRAR/);
+});
+
+test("Mailing solo se habilita para la combinación probada y nunca verifica con un contacto real", async () => {
+  const env = { MAILING_FROM: "news@example.org", MAILING_API_KEY: "re_dummy_only_for_testing" };
+  const requests = [];
+  let proof;
+  const sql = async ([query], value) => {
+    if (query.includes("SELECT updated")) return proof === value ? [{ updated: "now" }] : [];
+    if (query.includes("INSERT") && query.includes("resend-check")) proof = value;
+    return [];
+  };
+  sql.begin = (action) => action(sql);
+  const m = await isolated(
+    "email",
+    {
+      "../inbox/intake.mjs": intake, "../inbox/meta": {}, "./contacts": contacts,
+      "./letter": letter, "./quota": { ...quota, claim: async () => "2026-12-10" },
+    },
+    {
+      process: { env }, AbortSignal,
+      fetch: async (url, options) => {
+        assert.equal(url, "https://api.resend.com/emails");
+        requests.push(JSON.parse(options.body));
+        return Response.json({ id: "sim" });
+      },
+    },
+  );
+  await assert.rejects(m.requireMail(sql), /Prueba la conexión/);
+  assert.equal((await m.mailStatus(sql)).configured, true);
+  await m.verifyMail(sql);
+  assert.equal((await m.mailStatus(sql)).ready, true);
+  assert.equal(requests.length, 1);
+  assert.deepEqual(requests[0].to, ["delivered@resend.dev"]);
+  assert.ok(!requests[0].html && !requests[0].headers);
+  env.MAILING_FROM = "changed@example.org";
+  assert.equal((await m.mailStatus(sql)).ready, false);
+  env.MAILING_FROM = "news@example.org";
+  env.MAILING_API_KEY = "re_another_dummy_for_testing";
+  await assert.rejects(m.requireMail(sql), /Prueba la conexión/);
+});
+
+test("Los límites diarios y mensuales de Free conservan las tandas y las pruebas tienen espera", async () => {
+  const claim = (today_used, month_used, recent = false) =>
+    quota.claim(async () => [{ today_used, month_used, recent, day: "2026-12-10" }], true);
+  assert.equal(await claim(99, 2999), "2026-12-10");
+  assert.equal((await claim(100, 100)).reason, "daily");
+  assert.equal((await claim(0, 3000)).reason, "monthly");
+  assert.equal((await claim(1, 1, true)).reason, "rate");
+  assert.equal(quota.fromLimit("monthly_quota_exceeded", null).reason, "monthly");
+  assert.equal(quota.fromLimit("daily_quota_exceeded", null).reason, "daily");
+  assert.equal(quota.fromLimit("rate_limit_exceeded", "180").seconds, 180);
+  assert.equal(quota.fromLimit("rate_limit_exceeded", "1").seconds, 30);
 });

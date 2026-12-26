@@ -34,6 +34,7 @@ type Job = {
   revision: number;
   note: string;
   updated: string;
+  resume_after?: string | null;
   total: number;
   accepted: number;
   pending: number;
@@ -44,7 +45,8 @@ type Job = {
 type Template = { name: string; language: string; preview: string; personal: boolean };
 type Dashboard = {
   people: Contact[];
-  mail: { ready: boolean; from: string; reply: string; source: string };
+  mail: { ready: boolean; configured?: boolean; checkedAt?: string | null; from: string; reply: string; source: string };
+  quota?: { today: number; month: number; daily: number; monthly: number };
   whatsapp: boolean;
   worker: boolean;
   jobs: Job[];
@@ -96,6 +98,7 @@ const state = (p: Contact, k: Channel) => (k === "email" ? p.mailState : p.waSta
 const active = (p: Contact, k: Channel) => state(p, k) === "Disponible";
 const distinct = (items: string[]) =>
   Array.from(new Set(items.filter(Boolean))).sort((a, b) => a.localeCompare(b, "es"));
+const defaultSender = "hola@novedades.gimnasiodelcerebro.com";
 const blank = {
   people: [],
   jobs: [],
@@ -156,7 +159,7 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
       started.current = true;
     }
     setData(next);
-    setMail({ from: next.mail.from, reply: next.mail.reply, token: "" });
+    setMail({ from: next.mail.from || defaultSender, reply: next.mail.reply, token: "" });
     setLoading(false);
     return next;
   }, [channel]);
@@ -261,7 +264,8 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
             labels[spec.channel] +
             " a " +
             fmt(preview.count) +
-            " destinatarios? Esta acción puede generar cargos del proveedor.",
+            " destinatarios? " +
+            (isEmail ? resumeNote : "Esta acción puede generar cargos del proveedor."),
         )
       )
         return;
@@ -350,6 +354,13 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
     pos = Math.min(page, pages - 1);
 
   const connected = isEmail ? data.mail.ready : data.whatsapp;
+  const saved = !mail.token && mail.from === data.mail.from && mail.reply === data.mail.reply;
+  const count = preview?.count ?? eligible.length;
+  const daily = data.quota?.daily || 100;
+  const days = Math.ceil(count / daily);
+  const resumeNote = days > 1
+    ? "La campaña se enviará en varias tandas automáticas, con un máximo de " + fmt(daily) + " correos por día."
+    : "Si se agota el cupo, los correos pendientes se enviarán cuando vuelva a estar disponible.";
   const fields = [
     ["source", "Origen", distinct(["Zoho", ...people.flatMap((p) => p.channels.split(", "))])],
     ["country", "País", distinct(people.map((p) => p.country))],
@@ -475,7 +486,7 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                   ? "Diseño del correo"
                   : id === "settings"
                     ? isEmail
-                      ? "Conectar Resend"
+                      ? connected ? "Resend · Conectado" : "Conectar Resend"
                       : "Conectar Meta"
                     : id === "history"
                       ? "Borradores e historial"
@@ -486,7 +497,7 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
           {tab !== "settings" && !connected && (
             <div className={c.alert}>
               <div>
-                <strong>{isEmail ? "Resend" : "WhatsApp Business"} pendiente</strong> · Puedes preparar y guardar
+                <strong>{isEmail ? data.mail.configured ? "Pendiente de prueba" : "Resend pendiente" : "WhatsApp Business pendiente"}</strong> · Puedes preparar y guardar
                 borradores.
               </div>
               <button onClick={() => go("settings")}>
@@ -495,6 +506,19 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
             </div>
           )}
         </>
+      )}
+      {isEmail && !loading && (
+        <details className={c.guide}>
+          <summary>Cómo usar Mailing · Guía rápida</summary>
+          <ol>
+            <li><b>Conecta Resend una sola vez.</b> Guarda el remitente y la clave de solo envío. Prueba la conexión con el simulador. Si ya figura «Conectado», puedes seguir.</li>
+            <li><b>Prepara el correo.</b> En Diseño del correo, elige el reto de memoria o una carta nueva. Abre «Editar contenido y botón». Usa <code>{"{{nombre}}"}</code> para el saludo. Comprueba Móvil y Escritorio. Guarda el borrador.</li>
+            <li><b>Define el público.</b> Selecciona origen, país, etapa o entrenamiento. En Destinatarios puedes revisar los permisos. Los correos sin autorización, con baja o duplicados quedan fuera.</li>
+            <li><b>Revisa y confirma.</b> «Revisar campaña» guarda el borrador y te permite comprobar los primeros destinatarios. Para iniciar el envío, marca la casilla, pulsa Enviar y confirma el total.</li>
+            <li><b>Sigue el progreso.</b> Abre Borradores e historial. Puedes pausar y reanudar. Si se agota el cupo, la cola continúa automáticamente al renovarse. Puedes cerrar el navegador.</li>
+          </ol>
+          <p>Se usa la versión guardada en este panel. Los cambios hechos en la plantilla separada de Resend no se sincronizan. Las bajas se aplican a todas las campañas de correo del Gimnasio.</p>
+        </details>
       )}
       {error && (
         <p role="alert" className={c.error}>
@@ -762,14 +786,18 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                 <div className={s.bar}>
                   <h2>Vista previa</h2>
                   <span className={c.badge} data-ok={connected}>
-                    {connected ? "Configurado" : "Sin conectar"}
+                    {connected ? "Configurado" : isEmail && data.mail.configured ? "Falta la prueba" : "Sin conectar"}
                   </span>
                 </div>
                 <div className={c.count}>
-                  <strong>{fmt(preview?.count ?? eligible.length)}</strong> destinatarios por {labels[spec.channel]}
+                  <strong>{fmt(count)}</strong> destinatarios por {labels[spec.channel]}
                 </div>
                 {isEmail ? (
                   <>
+                    <div className={c.quota}>
+                      <b>Resend Free · {fmt(daily)} al día</b>
+                      {count > 0 && <span>Al menos {days} {days === 1 ? "día" : "días"} con el cupo completo</span>}
+                    </div>
                     {emailPreview(false)}
                     {full && (
                       <dialog
@@ -804,6 +832,8 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                       ))}
                     </ul>
                     {isEmail && data.mail.from && <p>Desde {data.mail.from}</p>}
+                    {isEmail && <p>{resumeNote} Cada baja se comprueba antes del envío individual.</p>}
+                    {isEmail && !connected && <button onClick={() => go("settings")}>Completar conexión de Resend</button>}
                     {!data.worker && <p>El servicio de envíos aún no está activo.</p>}
                     <label className={c.check}>
                       <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
@@ -851,7 +881,7 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                 <article key={j.id} className={c.job}>
                   <div>
                     <span className={c.badge} data-ok={j.status === "done"}>
-                      {states[j.status]}
+                      {j.status === "running" && j.resume_after ? "Esperando cupo" : states[j.status]}
                     </span>
                     <h3>{j.spec.title}</h3>
                     <p>
@@ -868,7 +898,9 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                         </p>
                       </>
                     )}
-                    {j.note && <p className={c.error}>{j.note}</p>}
+                    {j.note && <p className={j.resume_after && j.status === "running" ? c.quota : c.error}>
+                      {j.note} {j.resume_after && j.status === "running" && <>Próximo intento automático el {date(j.resume_after)}.</>}
+                    </p>}
                     <details>
                       <summary>Ver mensaje</summary>
                       <div className={c.message}>
@@ -1094,36 +1126,29 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                       <Mail /> Correo con Resend
                     </h2>
                     <span className={c.badge} data-ok={data.mail.ready}>
-                      {data.mail.ready ? "Configurado en " + data.mail.source : "Pendiente"}
+                      {data.mail.ready ? "Conectado" : data.mail.configured ? "Falta la prueba" : "Pendiente"}
                     </span>
                   </div>
+                  <div className={c.quota}>
+                    <b>Resend Free · Uso de Mailing</b>
+                    {data.quota && <span>Hoy {fmt(data.quota.today)} / {fmt(data.quota.daily)} · Mes {fmt(data.quota.month)} / {fmt(data.quota.monthly)}</span>}
+                  </div>
+                  <p>El contador incluye pruebas y envíos en curso de este panel. El día se renueva a medianoche UTC.
+                    Otros usos de la cuenta pueden reducir el cupo. <a href="https://resend.com/settings/usage" target="_blank" rel="noreferrer">Ver uso en Resend</a></p>
+                  {data.mail.checkedAt && <p>Última prueba aceptada el {date(data.mail.checkedAt)} desde {data.mail.from}.</p>}
                   <ol>
-                    <li>
-                      En{" "}
-                      <a href="https://resend.com/domains" target="_blank" rel="noreferrer">
-                        Dominios de Resend
-                      </a>
-                      , añade el dominio o subdominio de envío. Copia los registros DNS que indica Resend en el
-                      proveedor del dominio y espera a que aparezca «Verified».
-                    </li>
-                    <li>
-                      Crea una{" "}
-                      <a href="https://resend.com/api-keys" target="_blank" rel="noreferrer">
-                        clave de solo envío
-                      </a>{" "}
-                      para ese dominio. Pégala abajo y guarda el remitente. Las claves restringidas requieren
-                      comprobar el dominio en Resend.
-                    </li>
-                    <li>
-                      Revisa la cuota de tu cuenta antes de enviar. Si tu lista supera el límite, divide el público
-                      por país o etapa. Usa Historial para pausar y reanudar.
-                    </li>
+                    <li>Abre <a href="https://resend.com/domains" target="_blank" rel="noreferrer">Dominios de Resend</a>.
+                      Busca <b>novedades.gimnasiodelcerebro.com</b> y comprueba que figure como <b>Verified</b>.
+                      Si sigue pendiente, publica los registros de envío indicados en la zona DNS de DonWeb y solicita la verificación.</li>
+                    <li>En <a href="https://resend.com/api-keys" target="_blank" rel="noreferrer">API keys</a>, crea
+                      una clave con permiso <b>Sending access</b> para ese subdominio. Completa el remitente y pega la clave en este formulario.</li>
+                    <li>Pulsa <b>Guardar conexión</b> y luego <b>Probar conexión</b>. La prueba consume un correo del cupo y va al simulador oficial de Resend. Ningún contacto del CRM la recibe.</li>
                   </ol>
                   <label>
                     Remitente verificado
                     <input
                       type="email"
-                      placeholder="novedades@gimnasiodelcerebro.com"
+                      placeholder={defaultSender}
                       value={mail.from}
                       onChange={(e) => setMail({ ...mail, from: e.target.value })}
                     />
@@ -1136,12 +1161,13 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                       onChange={(e) => setMail({ ...mail, reply: e.target.value })}
                     />
                   </label>
+                  <p>Para recibir respuestas, indica una casilla que ya uses. Verificar un subdominio de envío no crea un buzón.</p>
                   <label>
                     Clave de Resend
                     <input
                       type="password"
                       autoComplete="new-password"
-                      placeholder={data.mail.ready ? "Dejar vacío para conservar la clave" : "re_…"}
+                      placeholder={data.mail.configured ? "Dejar vacío para conservar la clave" : "re_…"}
                       value={mail.token}
                       onChange={(e) => setMail({ ...mail, token: e.target.value })}
                     />
@@ -1154,11 +1180,29 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                           const r = await post<{ message: string }>({ action: "mail", ...mail });
                           await load();
                           setNotice(r.message);
+                          top.current?.scrollIntoView({ block: "start" });
                         })
                       }
                     >
                       <ShieldCheck />
                       Guardar conexión
+                    </button>
+                    <button
+                      disabled={!saved || !data.mail.configured}
+                      onClick={() => {
+                        if (!window.confirm("¿Probar el remitente guardado con delivered@resend.dev? Se usará un correo de la cuota. La prueba no se envía a tus contactos.")) return;
+                        void perform(async () => {
+                          try {
+                            const r = await post<{ message: string }>({ action: "verifyMail", confirm: true });
+                            setNotice(r.message);
+                          } finally {
+                            await load();
+                            top.current?.scrollIntoView({ block: "start" });
+                          }
+                        });
+                      }}
+                    >
+                      <Send /> Probar conexión
                     </button>
                     {data.mail.source === "Panel" && (
                       <button

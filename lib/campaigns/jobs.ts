@@ -4,6 +4,7 @@ import { clean, DirectoryError } from "../inbox/intake.mjs";
 import { marketingTemplates, sendTemplate } from "../inbox/meta";
 import { type Contact, type DB, audience, fingerprint, hash } from "./contacts";
 import { requireMail, sendEmail } from "./email";
+import { claim, release, MailWait, deferMail } from "./quota";
 
 const specSchema = z.object({
   title: z.string().trim().min(1).max(100),
@@ -109,7 +110,7 @@ export async function manage(sql: DB, data: Record<string, unknown>) {
   if (data.action === "resume" && job.status === "paused" && data.confirm === true) {
     const sender = await checkProvider(sql, spec);
     if (sender !== job.sender) throw new DirectoryError("El remitente cambió. Revisa la conexión original.");
-    await sql`UPDATE crm_campaigns SET status='running',note='',revision=revision+1,updated=now()
+    await sql`UPDATE crm_campaigns SET status='running',resume_after=NULL,note='',revision=revision+1,updated=now()
       WHERE id=${id} AND status='paused' AND revision=${job.revision}`;
     return { ok: true };
   }
@@ -156,7 +157,8 @@ export async function tick(sql: DB) {
   await sql`WITH lost AS (UPDATE crm_outbox SET status='unknown' WHERE status='processing' AND updated<now()-interval '3 minutes' RETURNING campaign)
     UPDATE crm_campaigns SET status='paused',note='Comprueba los envíos sin confirmar en el proveedor antes de reanudar.',revision=revision+1
     WHERE id IN(SELECT campaign FROM lost) AND status='running'`;
-  const [job] = await sql`SELECT * FROM crm_campaigns WHERE status='running' ORDER BY updated LIMIT 1`;
+  const [job] = await sql`SELECT * FROM crm_campaigns WHERE status='running'
+    AND (resume_after IS NULL OR resume_after <= now()) ORDER BY updated LIMIT 1`;
   if (!job) return false;
   const spec = specSchema.parse(JSON.parse(job.spec));
   let people: Map<string, Contact>;
@@ -170,13 +172,16 @@ export async function tick(sql: DB) {
   }
   for (let i = 0; i < 15; i++) {
     const next = await sql.begin(async (tx) => {
+      if (spec.channel === "email")
+        await tx`SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':mail-budget'))`;
       const [active] =
-        await tx`SELECT id FROM crm_campaigns WHERE id=${job.id} AND status='running' AND revision=${job.revision} FOR UPDATE`;
+        await tx`SELECT id FROM crm_campaigns WHERE id=${job.id} AND status='running' AND revision=${job.revision}
+          AND (resume_after IS NULL OR resume_after <= now()) FOR UPDATE`;
       if (!active) return null;
       const [item] =
         await tx`SELECT * FROM crm_outbox WHERE campaign=${job.id} AND status='pending' ORDER BY id LIMIT 1 FOR UPDATE`;
       if (!item) {
-        await tx`UPDATE crm_campaigns SET status='done',updated=now(),revision=revision+1 WHERE id=${job.id}
+        await tx`UPDATE crm_campaigns SET status='done',note='',resume_after=NULL,updated=now(),revision=revision+1 WHERE id=${job.id}
           AND NOT EXISTS(SELECT 1 FROM crm_outbox WHERE campaign=${job.id} AND status='processing')`;
         return null;
       }
@@ -190,8 +195,15 @@ export async function tick(sql: DB) {
           AND c.channel=${spec.channel} AND c.target=${item.target}
           AND NOT EXISTS (SELECT 1 FROM crm_suppressions WHERE target=c.target)`
         ).length;
+      const slot = ok && spec.channel === "email" ? await claim(tx) : "";
+      if (slot instanceof MailWait) {
+        await deferMail(tx, slot);
+        return null;
+      }
+      if (job.resume_after && !i)
+        await tx`UPDATE crm_campaigns SET resume_after=NULL,note='' WHERE id=${job.id}`;
       await tx`UPDATE crm_outbox SET status=${ok ? "processing" : "skipped"},updated=now() WHERE id=${item.id}`;
-      return { id: item.id as string, contact: ok ? p : null };
+      return { id: item.id as string, contact: ok ? p : null, slot };
     });
     if (!next) return true;
     const p = next.contact;
@@ -200,7 +212,7 @@ export async function tick(sql: DB) {
       const name = clean(p.name, 120);
       const provider =
         spec.channel === "email"
-          ? await sendEmail(sql, p.email, name, spec.subject, spec.content, next.id, spec)
+          ? await sendEmail(sql, p.email, name, spec.subject, spec.content, next.id, spec, job.sender)
           : await sendTemplate(sql, p.whatsapp, name, {
               name: spec.template,
               language: spec.language,
@@ -210,6 +222,15 @@ export async function tick(sql: DB) {
     } catch (e) {
       await sql.begin(async (tx) => {
         const known = e instanceof DirectoryError;
+        if (next.slot && (known || e instanceof MailWait)) {
+          await tx`SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':mail-budget'))`;
+          await release(tx, next.slot);
+          if (e instanceof MailWait) {
+            await tx`UPDATE crm_outbox SET status='pending',updated=now() WHERE id=${next.id}`;
+            await deferMail(tx, e);
+            return;
+          }
+        }
         await tx`UPDATE crm_outbox SET status=${known ? "failed" : "unknown"},updated=now() WHERE id=${next.id}`;
         await tx`UPDATE crm_campaigns SET status='paused',updated=now(),revision=revision+1,
           note=${known ? e.message : "Respuesta incierta. Comprueba el envío en el proveedor. No se volverá a intentar automáticamente."} WHERE id=${job.id}`;

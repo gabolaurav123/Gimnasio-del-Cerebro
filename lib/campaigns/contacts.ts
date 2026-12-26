@@ -92,6 +92,9 @@ export async function init(sql: DB) {
       status text NOT NULL DEFAULT 'pending', updated timestamptz DEFAULT now(), provider text NOT NULL DEFAULT '',
       UNIQUE(campaign,target))`;
           await tx`CREATE INDEX IF NOT EXISTS crm_outbox_queue ON crm_outbox(campaign,status)`;
+          await tx`ALTER TABLE crm_campaigns ADD COLUMN IF NOT EXISTS resume_after timestamptz`;
+          await tx`CREATE TABLE IF NOT EXISTS crm_mail_usage (
+            day date PRIMARY KEY, used integer NOT NULL DEFAULT 0, last_probe timestamptz)`;
           const [legacy] =
             await tx`SELECT to_regclass('whatsapp_messages') AS messages,to_regclass('whatsapp_conversations') AS chats`;
           if (legacy?.messages && legacy.chats) {
