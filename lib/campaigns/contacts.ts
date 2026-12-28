@@ -81,6 +81,8 @@ export async function init(sql: DB) {
       target text NOT NULL, evidence text NOT NULL, added timestamptz DEFAULT now(), PRIMARY KEY(person,channel))`;
           await tx`CREATE TABLE IF NOT EXISTS crm_suppressions(
       target text PRIMARY KEY, channel text NOT NULL, reason text NOT NULL, added timestamptz DEFAULT now())`;
+          await tx`CREATE TABLE IF NOT EXISTS crm_tags(
+      person text REFERENCES crm_directory(id) ON DELETE CASCADE, tag text NOT NULL, PRIMARY KEY(person,tag))`;
           await tx`CREATE TABLE IF NOT EXISTS crm_mail_config(
       key text PRIMARY KEY, vault text NOT NULL, updated timestamptz DEFAULT now())`;
           await tx`CREATE TABLE IF NOT EXISTS crm_campaigns(
@@ -130,7 +132,7 @@ export function isStop(text: string) {
 export async function audience(sql: DB | Tx) {
   const people = await sql<
     Person[]
-  >`SELECT d.id,d.name,d.email,d.phone,d.country,d.channels,d.stage,d.revision,i.zoho,coalesce(i.tags,'') AS tags
+  >`SELECT d.id,d.name,d.email,d.phone,d.country,d.channels,d.stage,d.revision,i.zoho,concat_ws('|',nullif(i.tags,''),(SELECT string_agg(t.tag,'|' ORDER BY t.tag) FROM crm_tags t WHERE t.person=d.id)) AS tags
     FROM crm_directory d LEFT JOIN crm_imports i ON d.id=i.person ORDER BY d.id`;
   const permissions = new Map(
     (await sql`SELECT * FROM crm_consents`).map((r) => [r.person + "/" + r.channel, r.target]),

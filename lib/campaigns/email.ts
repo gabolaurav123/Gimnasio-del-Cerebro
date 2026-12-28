@@ -119,7 +119,7 @@ export async function sendEmail(
   return deliver(c, message(c, to, name, subject, content, id, design), id);
 }
 
-async function deliver(c: Settings, body: unknown, id: string) {
+export async function deliver(c: Settings, body: unknown, id: string) {
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST",
     redirect: "error",

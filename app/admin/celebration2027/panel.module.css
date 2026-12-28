@@ -1,0 +1,154 @@
+.panel {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+  color: #10243c;
+}
+.panel > * {
+  min-width: 0;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+.stats div,
+.card {
+  border: 1px solid #d8e2ee;
+  background: white;
+  padding: 22px;
+  border-radius: 17px;
+}
+.stats div {
+  font-size: 13px;
+  font-weight: 550;
+  color: #50647b;
+}
+.stats strong {
+  display: block;
+  color: #0e3768;
+  font-size: 32px;
+}
+.card {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.card :is(h2, p) {
+  margin: 0;
+}
+.card h2 {
+  font-size: 22px;
+  font-weight: 670;
+}
+.card p {
+  font-size: 14px;
+  line-height: 1.65;
+  color: #51677d;
+  overflow-wrap: anywhere;
+}
+.card a {
+  color: #154f98;
+  font-weight: 650;
+  text-decoration: underline;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr));
+  gap: 12px;
+}
+.fields label {
+  display: grid;
+  gap: 7px;
+  color: #1a3b5c;
+  font-size: 14px;
+  font-weight: 600;
+}
+.card :is(input, select, button) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: 12px;
+  border: 1px solid #c3d2df;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 450;
+}
+.card summary {
+  font-size: 15px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.card details > * {
+  margin-top: 14px;
+}
+.card details summary {
+  margin: 0;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+}
+.actions :is(input, select) {
+  flex: 1 1 210px;
+}
+.card button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+  color: white;
+  background: #102c50;
+  border: none;
+  width: auto;
+  font-weight: 600;
+}
+.card button:hover {
+  background: #205995;
+}
+.card button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.scroll {
+  overflow: auto;
+  max-height: 60vh;
+}
+.scroll table {
+  width: 100%;
+  font-size: 13px;
+  border-collapse: collapse;
+  text-align: left;
+}
+.scroll th,
+.scroll td {
+  padding: 12px;
+  min-width: 114px;
+  max-width: 270px;
+  border-bottom: 1px solid #d8e2ee;
+  overflow-wrap: anywhere;
+}
+.scroll th {
+  position: sticky;
+  top: 0;
+  background: #e9f0fa;
+}
+.scroll td:nth-child(2) {
+  min-width: 215px;
+}
+@media (max-width: 600px) {
+  .card,
+  .stats div {
+    padding: 15px;
+  }
+  .stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .card :is(input, select) {
+    font-size: 16px;
+  }
+}

@@ -1,3 +1,4 @@
+import { tickCelebration } from "../../../../lib/celebration/queue";
 import { timingSafeEqual } from "node:crypto";
 import { database } from "../../../../lib/inbox/site";
 import { init } from "../../../../lib/campaigns/contacts";
@@ -15,7 +16,8 @@ export async function POST(request: Request) {
   try {
     const sql = await database();
     await init(sql);
-    return json({ active: await tick(sql) });
+    const active = await tickCelebration(sql).catch(() => false);
+    return json({ active: (await tick(sql)) || active });
   } catch (e) {
     return failure(e);
   } finally {

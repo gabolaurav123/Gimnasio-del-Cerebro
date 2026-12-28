@@ -1,0 +1,69 @@
+.pill,
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #edd59d;
+  border: 1px solid #dcb97b7a;
+  transition:
+    border-color 0.25s,
+    background-color 0.25s;
+}
+.pill {
+  max-width: 100%;
+  width: fit-content;
+  font-size: 13px;
+  padding: 11px 16px;
+  border-radius: 28px;
+  background: #10243cd9;
+  margin-bottom: 24px;
+  line-height: 1.5;
+}
+.pill:hover,
+.banner:hover {
+  border-color: #fee1a5;
+  background-color: #1b385a;
+}
+.banner {
+  margin: 0 auto 26px;
+  background:
+    linear-gradient(90deg, #08172cf5 25%, #06162b55, #07152bba),
+    url(/celebration/amanecer-small.webp) 55% 45% / cover;
+  padding: 34px;
+  gap: 18px;
+  border-radius: 18px;
+  color: white;
+  font-weight: 650;
+}
+.banner span:first-of-type {
+  flex: 1;
+  display: grid;
+  gap: 6px;
+}
+.banner small,
+.banner svg {
+  color: #f0d59b;
+}
+.banner b {
+  font-family: Georgia, serif;
+  font-size: clamp(25px, 3.5vw, 42px);
+  line-height: 1.1;
+}
+@media (max-width: 640px) {
+  .banner {
+    flex-wrap: wrap;
+    padding: 24px;
+    gap: 16px;
+  }
+  .banner span:first-of-type {
+    flex-basis: 100%;
+  }
+  .banner svg:first-child {
+    display: none;
+  }
+  .pill {
+    font-size: 12px;
+    gap: 8px;
+    padding: 11px 13px;
+  }
+}

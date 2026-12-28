@@ -28,6 +28,7 @@ const groups: [string, Section[]][] = [
     ["/admin/productos", "Productos", ShoppingBag, content, "tienda"],
     ["/admin/entrenamientos", "Entrenamientos", BrainCircuit, content, "cursos neuroretos talleres programas"],
     ["/admin/eventos", "Eventos", CalendarDays, content],
+    ["/admin/celebration2027", "GDC Celebration", CalendarClock, owner, "inscripciones evento 2027 youtube recordatorios"],
   ]],
   ["Página web", [
     ["/admin/blog", "Publicaciones", BookOpen, content, "blog borradores artículos"],

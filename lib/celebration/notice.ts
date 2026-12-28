@@ -1,0 +1,45 @@
+import { base, title, motto, watch } from "./event";
+export function confirmation(name: string, email: string, video: string) {
+  const first = name.trim().split(/\s/)[0] || "";
+  const greeting = "¡Hola, " + first + "!";
+  const subject = "¡Tu participación está confirmada! " + title;
+  const paragraphs = [
+    greeting,
+    "¡Qué alegría saber que vas a acompañarnos!",
+    "Ya sos parte de nuestra celebración internacional " + title + ". " + motto + ".",
+    "Miércoles 30 de diciembre de 2026 · Duración de dos horas",
+    "Colombia 12:00 del mediodía · Argentina 14:00 · España peninsular 18:00 · México central 11:00 · Bolivia 13:00",
+  ];
+  const invite = video ? "Acceder al evento en YouTube" : "Guardar el acceso al evento";
+  const url = video ? watch(video) : base + "/acceso";
+  const closing = [
+    video
+      ? "Activá el recordatorio de YouTube para no perderte este encuentro."
+      : "En esta página encontrarás la transmisión cuando se publique el enlace de YouTube.",
+    "Te invitamos a preparar una copa con tu bebida preferida, un espacio cómodo y muchas ganas de compartir.",
+    "Gracias por permitirnos celebrar juntos.",
+    "Con todo cariño,",
+    "Dra. Marisa Cardozo y amigos · Gimnasio del Cerebro",
+  ];
+  const p = (value: string) =>
+    '<p style="margin:0 0 14px">' +
+    value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;") +
+    "</p>";
+  return {
+    subject,
+    to: [email],
+    text: [...paragraphs, invite, url, ...closing].join("\n\n"),
+    html:
+      '<!doctype html><html lang="es"><body style="background:#f8f5ed;margin:0;padding:18px"><div style="max-width:580px;margin:auto;background:white;color:#10243c;font:16px/1.6 Arial,sans-serif"><img width="580" style="width:100%;height:auto;display:block" src="https://gimnasiodelcerebro.com/celebration/celebration-2027.jpg" alt="' +
+      title +
+      '"><div style="padding:26px"><h1 style="font:30px Georgia,serif">¡Tu participación está confirmada!</h1>' +
+      paragraphs.map(p).join("") +
+      '<p style="margin:24px 0"><a style="display:inline-block;border-radius:28px;padding:14px 22px;background:#10243c;color:#ffe2a9;text-decoration:none" href="' +
+      url +
+      '">' +
+      invite +
+      "</a></p>" +
+      closing.map(p).join("") +
+      "</div></div></body></html>",
+  };
+}

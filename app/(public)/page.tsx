@@ -3,7 +3,7 @@ import { ArrowRight, Atom, BrainCircuit, CalendarCheck, Compass, Globe2, Message
 import type { Metadata } from "next";
 import { getPosts, getSettings, getTestimonials, getTrainings } from "../../db/repository";
 import { BlogCard, TrainingCard } from "../components/PublicUI";
-import { Season } from "../components/Season";
+import { CelebrationLink } from "../celebration2027/Promo";
 import { SectionEyebrow } from "../components/SiteChrome";
 import { TestimonialStories } from "../components/TestimonialStories";
 import { whatsappUrl } from "../../lib/whatsapp";
@@ -20,9 +20,9 @@ export default async function Home() {
       <section className="hero">
         <picture className="hero__image"><Image src="/images/hero-neuroscience-person-brain-desktop-v3.png" alt="Persona acompañada por una visualización clara del cerebro y conexiones neuronales que representan neurociencia aplicada al aprendizaje" fill priority sizes="100vw" /></picture>
         <div className="hero__wash" />
-        <Season place="hero"/>
         <div className="shell hero__content">
           <div className="hero__copy">
+            <CelebrationLink />
             <div className="eyebrow eyebrow--light"><Sparkles size={16} />{settings.heroEyebrow}</div>
             <h1>{heroParts[0]}{heroParts.length > 1 && <><br/><em>{heroParts.slice(1).join(" ")}</em></>}</h1>
             <p>{settings.heroDescription}</p>
