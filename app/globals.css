@@ -783,10 +783,8 @@ em { color: var(--blue-600); font-style: normal; }
   .payment-summary { grid-template-columns: repeat(2, 1fr); }
 }
 
-@media (max-width: 820px) {
-  .shell { width: min(100% - 36px, 720px); }
-  .site-header { height: 74px; }
-  .site-header .button--whatsapp { width: 42px; padding: 0; font-size: 0; }
+@media (max-width: 1150px) {
+  .site-header .login-link {display: none;}
   .desktop-nav { display: none; }
   .menu-button { display: grid; }
   .mobile-menu { display: block; max-height: 0; overflow: hidden; color: var(--text); background: white; transition: max-height .25s ease; }
@@ -795,6 +793,11 @@ em { color: var(--blue-600); font-style: normal; }
   .mobile-menu a { padding: 13px 0; border-bottom: 1px solid #e7edf4; display: flex; justify-content: space-between; font-size: 14px; }
   .mobile-menu .nav-event-link { margin: 7px 0; padding: 13px 15px; border: 1px solid #e4bd55; border-radius: 12px; align-items: center; color: #07172b; background: linear-gradient(135deg, #f0c35a, #ffe9a7); font-weight: 850; box-shadow: 0 8px 20px rgba(226,181,84,.18); }
   .mobile-menu .nav-event-link span { display: inline-flex; align-items: center; gap: 8px; }
+}
+@media (max-width: 820px) {
+  .shell { width: min(100% - 36px, 720px); }
+  .site-header { height: 74px; }
+  .site-header .button--whatsapp { width: 42px; padding: 0; font-size: 0; }
   .hero { min-height: max(740px, calc(100svh - 74px)); margin-top: 74px; align-items: flex-end; }
   .hero__image img { object-position: 69% center; }
   .hero__wash { background: linear-gradient(0deg, rgba(4,16,31,1) 17%, rgba(4,16,31,.78) 48%, rgba(4,16,31,.05) 85%); }
@@ -1609,3 +1612,12 @@ em { color: var(--blue-600); font-style: normal; }
 .site-footer .gym-social {display:grid;gap:.4rem;margin-bottom:1rem}
 .site-footer .gym-social a {display:inline-flex;align-items:center;gap:9px;min-height:32px;width:fit-content;margin:0}
 .site-footer .gym-social a svg:last-child {opacity:.7}
+
+@media (min-width: 1051px) and (max-width: 1330px) {
+  .site-header .brand__type{display:none}
+  .site-header .brand {min-width:60px}
+  .site-header .desktop-nav {gap:12px}
+}
+.customer-topbar > div {min-width:0;overflow-wrap:anywhere}
+.customer-topbar > a {flex-shrink:0}
+.login-form input[type="password"][name="repeat"],.login-form label>input[name="password"]{padding-left:13px}

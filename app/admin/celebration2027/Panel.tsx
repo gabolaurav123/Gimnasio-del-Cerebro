@@ -11,6 +11,7 @@ type Person = {
   phone: string;
   country: string;
   relationship: string;
+  account_mode: string;
   news: boolean;
   remind: boolean;
   created: string;
@@ -42,6 +43,7 @@ function download(list: Person[]) {
       "WhatsApp",
       "País",
       "Relación",
+      "Cuenta",
       "Novedades solicitadas",
       "Recordatorios solicitados",
       "Correo de acceso",
@@ -59,6 +61,7 @@ function download(list: Person[]) {
       r.phone,
       r.country,
       r.relationship,
+      r.account_mode || "Anterior",
       r.news ? "Sí" : "No",
       r.remind ? "Sí" : "No",
       label(r, "email"),
@@ -126,7 +129,7 @@ export default function Panel() {
   const visible = rows.filter(
     (r) =>
       (!segment || r.relationship === segment) &&
-      [r.name, r.country, r.email, r.phone, r.source, r.campaign]
+      [r.name, r.account_mode, r.country, r.email, r.phone, r.source, r.campaign]
         .join(" ")
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
@@ -140,6 +143,9 @@ export default function Panel() {
         </div>
         <a className="button button--outline" href={base} target="_blank" rel="noreferrer">
           Ver landing <ArrowUpRight size={18} />
+        </a>
+        <a className="button button--outline" href={base + "/inscripcion"} target="_blank" rel="noreferrer">
+          Formulario directo <ArrowUpRight size={18} />
         </a>
       </div>
       <div className={s.stats}>
@@ -266,6 +272,7 @@ export default function Panel() {
                   "Participante",
                   "País",
                   "Relación",
+                  "Cuenta",
                   "WhatsApp",
                   "Novedades",
                   "Confirmación",
@@ -287,6 +294,7 @@ export default function Panel() {
                   </td>
                   <td>{r.country}</td>
                   <td>{r.relationship}</td>
+                  <td>{r.account_mode || "Anterior"}</td>
                   <td>{r.phone || "—"}</td>
                   <td>{r.news ? "Solicitadas" : "—"}</td>
                   <td>{label(r, "email")}</td>

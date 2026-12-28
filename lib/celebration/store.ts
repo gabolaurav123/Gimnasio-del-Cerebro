@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { getCountries } from "libphonenumber-js/max";
 import { z } from "zod";
-import { fingerprint, init, phoneNumber, type DB } from "../campaigns/contacts";
+import { fingerprint, init, phoneNumber, type DB, type Tx } from "../campaigns/contacts";
 import { DirectoryError, clean } from "../inbox/intake.mjs";
 import { database } from "../inbox/site";
 import { end, eventId, relationships, start, tag, youtubeId } from "./event";
@@ -65,6 +65,8 @@ export async function prepare(sql: DB) {
       relationship text NOT NULL,news boolean NOT NULL,remind boolean NOT NULL,
       source text NOT NULL,medium text NOT NULL,campaign text NOT NULL,created timestamptz NOT NULL DEFAULT now(),
       UNIQUE(event,email))`;
+          await tx`ALTER TABLE gdc_registrations ADD COLUMN IF NOT EXISTS account_mode text NOT NULL DEFAULT ''`;
+          await tx`CREATE INDEX IF NOT EXISTS gdc_person_idx ON gdc_registrations(person)`;
           await tx`CREATE TABLE IF NOT EXISTS gdc_event_messages(
       registration text REFERENCES gdc_registrations(id) ON DELETE CASCADE, kind text NOT NULL,
       due timestamptz NOT NULL, expires timestamptz NOT NULL, status text NOT NULL DEFAULT 'pending',
@@ -111,34 +113,59 @@ export async function saveSettings(sql: DB, body: Record<string, unknown>) {
   await sql`INSERT INTO gdc_event_settings(event,settings) VALUES(${eventId},${sql.json(settings)})
     ON CONFLICT(event) DO UPDATE SET settings=excluded.settings,updated=now()`;
 }
-export async function register(sql: DB, r: ReturnType<typeof parseRegistration>, now = Date.now()) {
+export async function captureContact(
+  tx: Tx,
+  r: { name: string; email: string; phone: string; country: string },
+  channel: string,
+  note: string,
+): Promise<string> {
+  const [existing] =
+    await tx`SELECT * FROM crm_directory WHERE lower(trim(email))=${r.email} ORDER BY created,id LIMIT 1 FOR UPDATE`;
+  const person = existing?.id || randomUUID();
+
+  if (existing) {
+    const channels = [...new Set([...existing.channels.split(", "), channel])].join(", ");
+    const fixed = existing.manual.split(",");
+    await tx`UPDATE crm_directory SET channels=${channels},
+        phone=${existing.phone || (fixed.includes("phone") ? "" : r.phone)},
+        country=${existing.country || (fixed.includes("country") ? "" : r.country)},
+        name=${existing.name || (fixed.includes("name") ? "" : r.name)},
+        notes=${existing.notes.includes(note) ? existing.notes : clean([existing.notes, note].filter(Boolean).join(" | "), 1500)},
+        updated=now(),revision=revision+1 WHERE id=${person}`;
+  } else {
+    await tx`INSERT INTO crm_directory(id,name,email,phone,country,channels,notes)
+        VALUES(${person},${r.name},${r.email},${r.phone},${r.country},${channel},${note})`;
+  }
+  return person;
+}
+
+export async function register(
+  sql: DB,
+  r: ReturnType<typeof parseRegistration>,
+  now = Date.now(),
+  enroll?: (tx: Tx, person: string) => Promise<string>,
+) {
   if (now >= end) throw new DirectoryError("Este encuentro ya finalizó.", 410);
   await prepare(sql);
   // A registration, CRM identity, permissions and receipts commit together.
   await sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':people'))`;
-    if ((await tx`SELECT id FROM gdc_registrations WHERE event=${eventId} AND email=${r.email}`).length) return;
-    const channel = "GDC Celebration";
-    const [existing] =
-      await tx`SELECT * FROM crm_directory WHERE lower(trim(email))=${r.email} ORDER BY created,id LIMIT 1 FOR UPDATE`;
-    const person = existing?.id || randomUUID();
-    const note = tag + " · " + r.relationship;
-    if (existing) {
-      const channels = [...new Set([...existing.channels.split(", "), channel])].join(", ");
-      const fixed = existing.manual.split(",");
-      await tx`UPDATE crm_directory SET channels=${channels},
-        phone=${existing.phone || (fixed.includes("phone") ? "" : r.phone)},
-        country=${existing.country || (fixed.includes("country") ? "" : r.country)},
-        name=${existing.name || (fixed.includes("name") ? "" : r.name)},
-        notes=${existing.notes.includes(tag) ? existing.notes : clean([existing.notes, note].filter(Boolean).join(" | "), 1500)},
-        updated=now(),revision=revision+1 WHERE id=${person}`;
-    } else {
-      await tx`INSERT INTO crm_directory(id,name,email,phone,country,channels,notes)
-        VALUES(${person},${r.name},${r.email},${r.phone},${r.country},${channel},${note})`;
+    const [previous] =
+      await tx`SELECT id,person,account_mode FROM gdc_registrations WHERE event=${eventId} AND email=${r.email}`;
+    if (previous) {
+      if (enroll) {
+        const mode = await enroll(tx, previous.person);
+        if (!previous.account_mode)
+          await tx`UPDATE gdc_registrations SET account_mode=${mode} WHERE id=${previous.id}`;
+      }
+      return;
     }
+    const channel = "GDC Celebration";
+    const person = await captureContact(tx, r, channel, tag + " · " + r.relationship);
+    const mode = enroll ? await enroll(tx, person) : "";
     const id = randomUUID();
-    await tx`INSERT INTO gdc_registrations(id,event,person,name,email,phone,country,relationship,news,remind,source,medium,campaign)
-      VALUES(${id},${eventId},${person},${r.name},${r.email},${r.phone},${r.country},${r.relationship},${r.news},${r.remind},${r.source},${r.medium},${r.campaign})`;
+    await tx`INSERT INTO gdc_registrations(id,event,person,name,email,phone,country,relationship,news,remind,source,medium,campaign,account_mode)
+      VALUES(${id},${eventId},${person},${r.name},${r.email},${r.phone},${r.country},${r.relationship},${r.news},${r.remind},${r.source},${r.medium},${r.campaign},${mode})`;
     for (const label of [tag, "GDC · " + r.relationship, ...(r.news ? ["Interés GDC 2027"] : [])]) {
       await tx`INSERT INTO crm_tags(person,tag) VALUES(${person},${label}) ON CONFLICT DO NOTHING`;
     }

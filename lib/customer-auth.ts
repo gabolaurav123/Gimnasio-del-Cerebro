@@ -7,7 +7,13 @@ import { requestIsSameOrigin } from "./auth";
 const COOKIE_NAME = "gdc_customer_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
 
-export type CustomerSession = { customerId: string; email: string; name: string; expires: number };
+export type CustomerSession = {
+  customerId: string;
+  email: string;
+  name: string;
+  expires: number;
+  stamp?: string;
+};
 
 function bytesToHex(bytes: ArrayBuffer) {
   return [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -24,8 +30,12 @@ function decodePayload(encoded: string): CustomerSession | null {
   try {
     const normalized = encoded.replace(/-/g, "+").replace(/_/g, "/");
     const binary = atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "="));
-    return JSON.parse(new TextDecoder().decode(Uint8Array.from(binary, (character) => character.charCodeAt(0)))) as CustomerSession;
-  } catch { return null; }
+    return JSON.parse(
+      new TextDecoder().decode(Uint8Array.from(binary, (character) => character.charCodeAt(0))),
+    ) as CustomerSession;
+  } catch {
+    return null;
+  }
 }
 
 async function signingSecret() {
@@ -34,14 +44,21 @@ async function signingSecret() {
 }
 
 async function signature(value: string, secret: string) {
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
   return bytesToHex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value)));
 }
 
 function constantTimeEqual(left: string, right: string) {
   if (left.length !== right.length) return false;
   let difference = 0;
-  for (let index = 0; index < left.length; index += 1) difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
+  for (let index = 0; index < left.length; index += 1)
+    difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
   return difference === 0;
 }
 
@@ -49,8 +66,32 @@ export async function authenticateCustomer(email: string, password: string) {
   const secret = await signingSecret();
   if (secret.length < 32) return null;
   const customer = await getCustomerByEmail(email);
-  if (!customer?.active || !(await bcrypt.compare(password, customer.passwordHash))) return null;
-  const payload: CustomerSession = { customerId: customer.id, email: customer.email, name: customer.name, expires: Date.now() + SESSION_TTL_SECONDS * 1000 };
+  if (
+    !customer?.active ||
+    !customer.passwordHash.startsWith("$2") ||
+    !(await bcrypt.compare(password, customer.passwordHash))
+  )
+    return null;
+  return issueCustomerSession(customer);
+}
+
+// Only call after authenticating, a successful first insert, or an authorized profile change.
+export async function issueCustomerSession(customer: {
+  id: string;
+  email: string;
+  name: string;
+  passwordHash: string;
+}) {
+  const secret = await signingSecret();
+  if (secret.length < 32) throw new Error("Sesión sin configurar");
+  const stamp = await signature(JSON.stringify([customer.id, customer.email, customer.passwordHash]), secret);
+  const payload: CustomerSession = {
+    customerId: customer.id,
+    email: customer.email,
+    name: customer.name,
+    stamp,
+    expires: Date.now() + SESSION_TTL_SECONDS * 1000,
+  };
   const encoded = encodePayload(payload);
   return `${encoded}.${await signature(encoded, secret)}`;
 }
@@ -66,12 +107,18 @@ export async function verifyCustomerSession(token?: string | null): Promise<Cust
   const payload = decodePayload(encoded);
   if (!payload || payload.expires < Date.now()) return null;
   const customer = await getCustomerById(payload.customerId);
-  if (!customer?.active) return null;
+  if (!customer?.active || !payload.stamp) return null;
+  const stamp = await signature(JSON.stringify([customer.id, customer.email, customer.passwordHash]), secret);
+  if (!constantTimeEqual(payload.stamp, stamp)) return null;
   return { customerId: customer.id, email: customer.email, name: customer.name, expires: payload.expires };
 }
 
 function tokenFromCookie(cookie: string) {
-  return cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${COOKIE_NAME}=`))?.slice(COOKIE_NAME.length + 1);
+  return cookie
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${COOKIE_NAME}=`))
+    ?.slice(COOKIE_NAME.length + 1);
 }
 
 export async function getCustomerSession() {

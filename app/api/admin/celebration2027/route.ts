@@ -9,7 +9,7 @@ export async function GET(req: Request) {
     const settings = await getSettings(sql);
     const [meta] = await sql`SELECT verified,subscribed,failure FROM crm_meta WHERE channel='whatsapp'`;
     const rows =
-      await sql`SELECT r.id,r.name,r.email,r.country,r.phone,r.relationship,r.news,r.remind,r.created,
+      await sql`SELECT r.id,r.name,r.email,r.country,r.phone,r.relationship,r.account_mode,r.news,r.remind,r.created,
       r.source,r.medium,r.campaign,jsonb_object_agg(m.kind,m.status) AS messages
       FROM gdc_registrations r JOIN gdc_event_messages m ON r.id=m.registration
       WHERE r.event=${eventId} GROUP BY r.id ORDER BY r.created DESC`;

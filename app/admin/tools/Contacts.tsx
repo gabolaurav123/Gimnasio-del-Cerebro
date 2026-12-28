@@ -5,14 +5,14 @@ import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, Download, Mail, M
 import { request, errorMessage, date } from "./request";
 import s from "./Tools.module.css";
 
-const columns = { name:"Nombre",email:"Correo",phone:"Teléfono",country:"País",notes:"Otros datos",stage:"Estado",channels:"Origen",updated:"Actualizado" };
+const columns = { name:"Nombre",email:"Correo",phone:"Teléfono",country:"País",notes:"Otros datos",stage:"Estado",channels:"Origen",celebration:"GDC Celebration",updated:"Actualizado" };
 const fields = ["name","email","phone","country","notes"] as const;
 const limits={name:140,email:254,phone:30,country:70,notes:1500};
 const stages = ["Nuevo","En seguimiento","Cliente","Cerrado"];
 type Column=keyof typeof columns;
 type Row=Record<Column,string> & {id:string;revision:number};
 type Page={rows:Row[];admin:boolean;next:boolean;more:boolean};
-const empty:Row={id:"",revision:0,name:"",email:"",phone:"",country:"",notes:"",stage:"Nuevo",channels:"Manual",updated:""};
+const empty:Row={id:"",revision:0,name:"",email:"",phone:"",country:"",notes:"",stage:"Nuevo",channels:"Manual",celebration:"",updated:""};
 const fold=(value:string)=>value.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().trim();
 const size=25;
 
@@ -73,7 +73,7 @@ export function Contacts({gym=false,follow=true}:{gym?:boolean;follow?:boolean})
   const filtered=useMemo(()=>{
     const term=fold(q);
     return rows.filter(r=>(!stage || stage===r.stage) && (!source || r.channels.split(", ").includes(source)) &&
-      (!term || fold([r.name,r.email,r.country,r.notes,r.phone,r.phone.replace(/\D/g,""),r.channels].join(" ")).includes(term)))
+      (!term || fold([r.name,r.email,r.country,r.notes,r.phone,r.phone.replace(/\D/g,""),r.channels,r.celebration].join(" ")).includes(term)))
       .sort((a,b)=>(desc?-1:1)*a[sort].localeCompare(b[sort],"es",{numeric:true}));
   },[rows,stage,source,q,sort,desc]);
   const last=Math.max(0,Math.ceil(filtered.length/size)-1);
@@ -135,7 +135,7 @@ export function Contacts({gym=false,follow=true}:{gym?:boolean;follow?:boolean})
                 {admin && <button disabled={locked} title="Eliminar" aria-label="Eliminar ficha" onClick={()=>void remove(r)}><Trash2/></button>}</>}</div></td>
               {fields.map(k=><td key={k}>{editing?<input autoComplete="off" id={"crm-"+k} aria-label={columns[k]} maxLength={limits[k]} placeholder={k==="phone"?"+54…":columns[k]} value={draft[k]} disabled={busy} onChange={e=>setDraft({...draft,[k]:e.target.value})}/>:<button className={s.cell} title={r[k] || "Editar "+columns[k]} disabled={locked} onClick={()=>edit(r,k)}>{r[k] || "—"}</button>}</td>)}
               <td>{editing?<select id="crm-stage" aria-label="Estado del contacto" value={draft.stage} disabled={!draft.id || busy} onChange={e=>setDraft({...draft,stage:e.target.value})}>{stages.map(v=><option key={v}>{v}</option>)}</select>:<button disabled={locked} className={s.pill} data-stage={r.stage} onClick={()=>edit(r,"stage")}>{r.stage}</button>}</td>
-              <td>{r.channels}</td><td>{r.updated?date(r.updated):"Ahora"}</td>
+              <td>{r.channels}</td><td>{r.celebration || "—"}</td><td>{r.updated?date(r.updated):"Ahora"}</td>
             </tr>;
           })}</tbody>
         </table>

@@ -125,7 +125,7 @@ test("el acceso administrativo no conserva la navegacion publica", async () => {
   assert.match(shell, /pathname === "\/login"/);
   assert.match(shell, /auth-main/);
   assert.match(login, /login-back/);
-  assert.match(login, /href=\{next \|\| "\/"\}/);
+  assert.ok(login.includes('href={next === "/mi-cuenta/perfil" ? "/" : next || "/"}'));
 });
 
 test("la Home muestra los cuatro testimonios reales con sus videos", async () => {
@@ -241,7 +241,10 @@ test("los clientes pueden registrarse e ingresar con una sesión separada", asyn
   ]);
   assert.match(form, /Crear una cuenta nueva/);
   assert.match(form, /acceptedTerms/);
-  assert.match(register, /bcrypt\.hash/);
+  assert.match(register, /openAccount/);
+  const onboarding=await read("../lib/customer-onboarding.ts");
+  assert.match(onboarding, /bcrypt\.hash/);
+  assert.match(onboarding, /ON CONFLICT\(email\) DO NOTHING RETURNING id/i);
   assert.match(login, /customerSessionCookie/);
   assert.match(unifiedAccess, /authenticate.*authenticateCustomer/s);
   assert.match(unifiedAccess, /destination/);

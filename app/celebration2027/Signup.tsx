@@ -1,10 +1,15 @@
 "use client";
+import { AccountChoice, NewPassword, passwordMismatch, type Mode } from "../components/AccountChoice";
+import { useCampaignOrigin, currentOrigin, clearOrigin } from "./origin";
 import { useState, type FormEvent } from "react";
 import { ArrowRight, CheckCircle2, LoaderCircle, LockKeyhole } from "lucide-react";
 import { relationships } from "../../lib/celebration/event";
 import s from "./event.module.css";
 
-export function Signup({ countries }: { countries: string[] }) {
+type Profile = { name: string; email: string; phone: string; country: string; needsPassword: boolean };
+export function Signup({ countries, profile }: { countries: string[]; profile: Profile | null }) {
+  const [mode, setMode] = useState<Mode>("automatic");
+  useCampaignOrigin();
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [remind, setRemind] = useState(false);
@@ -13,7 +18,12 @@ export function Signup({ countries }: { countries: string[] }) {
     event.preventDefault();
     if (sending) return;
     const data = new FormData(event.currentTarget);
-    const params = new URLSearchParams(location.search);
+    if (passwordMismatch(data)) {
+      setError("Las contraseñas no coinciden.");
+      return;
+    }
+    data.delete("repeat");
+    const params = currentOrigin();
     setSending(true);
     setError("");
     try {
@@ -23,6 +33,9 @@ export function Signup({ countries }: { countries: string[] }) {
         signal: AbortSignal.timeout(18000),
         body: JSON.stringify({
           ...Object.fromEntries(data),
+          accountMode: profile ? "signed" : mode,
+          acceptedTerms: data.has("terms"),
+          acceptedPrivacy: data.has("terms"),
           remind: data.has("remind"),
           news: data.has("news"),
           source: params.get("utm_source") || "",
@@ -36,6 +49,7 @@ export function Signup({ countries }: { countries: string[] }) {
         setSending(false);
         return;
       }
+      clearOrigin();
       setSuccess(true);
       window.location.assign("/celebration2027/gracias");
     } catch {
@@ -59,32 +73,54 @@ export function Signup({ countries }: { countries: string[] }) {
           <input tabIndex={-1} autoComplete="off" name="website" />
         </label>
       </div>
-      <label>
-        Nombre y apellido *
-        <input
-          name="name"
-          autoComplete="name"
-          required
-          minLength={2}
-          maxLength={100}
-          placeholder="Tu nombre completo"
-        />
-      </label>
-      <label>
-        Correo electrónico *
-        <input
-          name="email"
-          type="email"
-          autoComplete="email"
-          required
-          maxLength={180}
-          placeholder="nombre@ejemplo.com"
-        />
-      </label>
+      {profile ? (
+        <div className={s.signed}>
+          <CheckCircle2 size={20} />
+          <div>
+            Tu cuenta GDC <b>{profile.name}</b>
+          </div>
+          <a href="/mi-cuenta/perfil">Editar perfil</a>
+        </div>
+      ) : (
+        <AccountChoice mode={mode} choose={setMode} login="/login?next=/celebration2027/inscripcion" />
+      )}
+      <div className={s.row}>
+        <label>
+          Nombre y apellido *
+          <input
+            name="name"
+            defaultValue={profile?.name}
+            autoComplete="name"
+            required
+            minLength={2}
+            maxLength={100}
+            placeholder="Tu nombre completo"
+          />
+        </label>
+        <label>
+          Correo electrónico *
+          <input
+            name="email"
+            readOnly={!!profile}
+            defaultValue={profile?.email}
+            type="email"
+            autoComplete="email"
+            required
+            maxLength={180}
+            placeholder="nombre@ejemplo.com"
+          />
+        </label>
+      </div>
+      {!profile && mode === "personal" && <NewPassword />}
       <div className={s.row}>
         <label>
           País *
-          <select name="country" required defaultValue="" autoComplete="country-name">
+          <select
+            name="country"
+            required
+            defaultValue={countries.find((c) => c.toLowerCase() === profile?.country.toLowerCase()) || ""}
+            autoComplete="country-name"
+          >
             <option value="" disabled>
               Seleccioná tu país
             </option>
@@ -98,6 +134,7 @@ export function Signup({ countries }: { countries: string[] }) {
           <input
             type="tel"
             name="phone"
+            defaultValue={profile?.phone}
             autoComplete="tel"
             required={remind}
             maxLength={30}
@@ -123,6 +160,22 @@ export function Signup({ countries }: { countries: string[] }) {
       <label className={s.check}>
         <input type="checkbox" name="news" /> Quiero recibir por correo novedades y entrenamientos del GDC 2027.
       </label>
+      {!profile && (
+        <label className={s.check}>
+          <input type="checkbox" required name="terms" />
+          <span>
+            Acepto los{" "}
+            <a href="/terminos" target="_blank" rel="noreferrer">
+              términos
+            </a>{" "}
+            y leí el{" "}
+            <a href="/privacidad" target="_blank" rel="noreferrer">
+              aviso de privacidad
+            </a>
+            . *
+          </span>
+        </label>
+      )}
       {error && (
         <p role="alert" className={s.error}>
           {error}
@@ -140,11 +193,10 @@ export function Signup({ countries }: { countries: string[] }) {
         )}
       </button>
       <small>
-        <LockKeyhole size={13} /> Usamos tus datos según nuestra{" "}
-        <a href="/privacidad" target="_blank" rel="noreferrer">
-          política de privacidad
-        </a>
-        .
+        <LockKeyhole size={13} />{" "}
+        {profile
+          ? "Usaremos este correo para la confirmación."
+          : "Si ya tenés cuenta, tu contraseña se conserva."}
       </small>
     </form>
   );

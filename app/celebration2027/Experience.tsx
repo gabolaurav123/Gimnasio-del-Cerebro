@@ -100,7 +100,7 @@ export function Action({
         !!target &&
           !!hero &&
           hero.getBoundingClientRect().bottom < 50 &&
-          target.getBoundingClientRect().top > window.innerHeight - 64,
+          target.getBoundingClientRect().bottom < 0,
       );
     }
     position();

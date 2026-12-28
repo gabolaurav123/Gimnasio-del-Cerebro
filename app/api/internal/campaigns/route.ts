@@ -1,3 +1,4 @@
+import { tickRecovery } from "../../../../lib/customer-recovery";
 import { tickCelebration } from "../../../../lib/celebration/queue";
 import { timingSafeEqual } from "node:crypto";
 import { database } from "../../../../lib/inbox/site";
@@ -16,8 +17,9 @@ export async function POST(request: Request) {
   try {
     const sql = await database();
     await init(sql);
+    const recovery = await tickRecovery(sql).catch(() => false);
     const active = await tickCelebration(sql).catch(() => false);
-    return json({ active: (await tick(sql)) || active });
+    return json({ active: (await tick(sql)) || recovery || active });
   } catch (e) {
     return failure(e);
   } finally {

@@ -187,3 +187,109 @@ test(
     }
   },
 );
+
+test(
+  "Cuentas GDC · alta simultánea, permisos, rollback y recuperación de un solo uso",
+  { skip: !process.env.CELEBRATION_QA_DATABASE },
+  async () => {
+    const url = process.env.CELEBRATION_QA_DATABASE;
+    assert.equal(new URL(url).hostname, "127.0.0.1");
+    const postgres = (await import("postgres")).default;
+    const schema = "account_" + crypto.randomBytes(8).toString("hex");
+    const sql = postgres(url, { max: 3, onnotice: () => {}, connection: { search_path: schema } });
+    const bcrypt = await import("bcryptjs");
+    const deps = {
+      "node:crypto": crypto,
+      bcryptjs: bcrypt,
+      zod,
+      "../db/repository": { getDatabase: async () => {} },
+      "../db/customer-repository": {},
+      "./runtime-env": { getRuntimeValues: async () => ({}) },
+      "./customer-auth": { issueCustomerSession: async (c) => "session-" + c.id },
+      "./campaigns/contacts": contacts,
+      "./celebration/store": db,
+      "./inbox/intake.mjs": intake,
+    };
+    const signup = await moduleFor("../customer-onboarding", deps);
+    const delivered = [];
+    const recovery = await moduleFor("../customer-recovery", {
+      ...deps,
+      "./customer-onboarding": signup,
+      "./campaigns/quota": quota,
+      "./campaigns/email": {
+        mailStatus: async () => ({ ready: true }),
+        requireMail: async () => ({ from: "demo@example.org" }),
+        deliver: async (_c, b) => {
+          delivered.push(b);
+        },
+      },
+    });
+    try {
+      await sql`CREATE SCHEMA ${sql(schema)}`;
+      await sql`CREATE TABLE users(id text PRIMARY KEY,email text UNIQUE)`;
+      await sql`CREATE TABLE customer_users(id text PRIMARY KEY,name text,email text UNIQUE,password_hash text,phone text,country text,active int,terms_version text,terms_accepted_at text,privacy_accepted_at text,updated_at text)`;
+      const now = event.start - 3600000;
+      const input = {
+        ...data,
+        acceptedPrivacy: true,
+        acceptedTerms: true,
+        accountMode: "automatic",
+        source: "ig",
+        campaign: "celebration",
+      };
+      const r = db.parseRegistration(input);
+      await assert.rejects(signup.accountSetup({ ...input, acceptedPrivacy: false }, r), intake.DirectoryError);
+      await assert.rejects(
+        signup.accountSetup({ ...input, accountMode: "personal", password: "x" }, r),
+        intake.DirectoryError,
+      );
+      await assert.rejects(signup.accountSetup(input, r, { email: "otro@example.org" }), intake.DirectoryError);
+      const accounts = await Promise.all([signup.accountSetup(input, r), signup.accountSetup(input, r)]);
+      await Promise.all(accounts.map((a) => db.register(sql, r, now, a.enroll)));
+      assert.equal(accounts.filter((a) => a.token()).length, 1);
+      for (const table of ["customer_users", "crm_directory", "gdc_event_messages"])
+        assert.equal((await sql`SELECT 1 FROM ${sql(table)}`).length, 1);
+      assert.equal((await sql`SELECT 1 FROM crm_consents`).length, 0);
+      const [saved] = await sql`SELECT * FROM gdc_registrations`;
+      assert.equal(saved.account_mode, "Automática");
+      assert.equal(saved.source, "ig");
+      assert.equal(saved.campaign, "celebration");
+      assert.ok(!("password" in saved));
+      const [original] = await sql`SELECT password_hash FROM customer_users`;
+      assert.ok(!original.password_hash.startsWith("$2"));
+      const password = "Test-" + crypto.randomUUID() + "Aa1";
+      const alt = { ...input, accountMode: "personal", password };
+      const second = await signup.accountSetup(alt, r);
+      await db.register(sql, r, now, second.enroll);
+      assert.ok(!second.token());
+      assert.equal(
+        (await sql`SELECT password_hash FROM customer_users`)[0].password_hash,
+        original.password_hash,
+      );
+      await assert.rejects(signup.openAccount(sql, alt), intake.DirectoryError);
+      assert.ok((await signup.openAccount(sql, { ...alt, email: "second@example.org" })).token());
+      await assert.rejects(
+        db.register(sql, { ...r, email: "rollback@example.org" }, now, async () => {
+          throw Error("rollback");
+        }),
+        /rollback/,
+      );
+      assert.equal((await sql`SELECT 1 FROM crm_directory WHERE email='rollback@example.org'`).length, 0);
+      await recovery.requestRecovery(sql, { email: "other@example.org" });
+      assert.equal(await recovery.tickRecovery(sql), false);
+      await recovery.requestRecovery(sql, input);
+      assert.equal(await recovery.tickRecovery(sql), true);
+      assert.equal(delivered.length, 1);
+      const token = delivered[0].text.split("#").at(-1);
+      const [stored] = await sql`SELECT digest FROM gdc_access_requests`;
+      assert.notEqual(token, stored.digest);
+      await recovery.resetPassword(sql, { token, password });
+      await assert.rejects(recovery.resetPassword(sql, { token, password }), intake.DirectoryError);
+      const [user] = await sql`SELECT password_hash FROM customer_users WHERE email=${r.email}`;
+      assert.equal(await bcrypt.default.compare(password, user.password_hash), true);
+    } finally {
+      await sql`DROP SCHEMA IF EXISTS ${sql(schema)} CASCADE`;
+      await sql.end();
+    }
+  },
+);

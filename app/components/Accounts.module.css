@@ -1,0 +1,321 @@
+.choice,
+.profile,
+.banner,
+.notice,
+.password,
+.recovery {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.choice {
+  display: grid;
+  gap: 11px;
+  text-align: left;
+}
+.choiceHead,
+.modes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.choiceHead strong {
+  font-size: 15px;
+  font-weight: 710;
+  color: #112c4a;
+  line-height: 1.3;
+}
+.choiceHead a,
+.notice a,
+.forgot {
+  font-size: 12px;
+  color: #144f85;
+  text-underline-offset: 3px;
+  text-decoration: underline;
+  font-weight: 630;
+}
+.modes {
+  align-items: stretch;
+}
+.modes button {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 13px 13px;
+  background: #fff;
+  border: 1px solid #bdcad9;
+  border-radius: 12px;
+  color: #132e4b;
+  font: inherit;
+  cursor: pointer;
+  position: relative;
+  text-align: left;
+  display: grid;
+  grid-template-rows: 22px auto auto;
+  gap: 3px;
+  justify-items: start;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease;
+}
+.modes button:hover {
+  background: #f2f6fc;
+  border-color: #466386;
+}
+.modes button:focus-visible,
+.choiceHead a:focus-visible,
+.profile button:focus-visible {
+  outline: 3px solid #0375cf;
+  outline-offset: 3px;
+}
+.modes button[aria-pressed="true"] {
+  background: #112944;
+  border-color: #112944;
+  color: #fff;
+}
+.modes button[aria-pressed="true"] svg {
+  color: #ffda93;
+}
+.modes button b {
+  font-size: 14px;
+  letter-spacing: -0.025em;
+  line-height: 1.35;
+  font-weight: 700;
+}
+.choice .modes button small {
+  margin: 0;
+  display: block;
+  color: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  text-align: left;
+  opacity: 0.9;
+}
+.tick {
+  position: absolute;
+  right: 12px;
+  top: 13px;
+}
+.choice .note,
+.password .note,
+.note {
+  font-size: 12px;
+  color: #4b6077;
+  line-height: 1.5;
+}
+.password,
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+.password .note {
+  grid-column: 1/-1;
+}
+.password input {
+  padding-left: 12px;
+}
+.forgot {
+  align-self: center;
+  text-align: center;
+  font-size: 13px;
+}
+.notice,
+.banner {
+  padding: 18px 20px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  color: #112944;
+  background: #ecf5ff;
+  border-radius: 16px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.banner {
+  width: min(1180px, calc(100% - 56px));
+  margin: 32px auto -30px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.banner a,
+.primary {
+  text-decoration: none;
+  background: #102b48;
+  padding: 13px 20px;
+  border-radius: 28px;
+  color: white;
+  cursor: pointer;
+  border: 0;
+  font: inherit;
+  font-weight: 650;
+  font-size: 14px;
+  text-align: center;
+}
+.primary:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.profile {
+  max-width: 775px;
+  width: calc(100% - 40px);
+  margin: 38px auto;
+  padding: clamp(21px, 4vw, 48px);
+  border-radius: 24px;
+  box-shadow: 0 15px 60px #082b4e0a;
+  background: white;
+  border: 1px solid #dce6ef;
+  color: #112944;
+}
+.profile h1 {
+  font-size: clamp(30px, 4vw, 44px);
+  line-height: 1.1;
+  letter-spacing: -0.045em;
+  font-weight: 560;
+  margin: 12px 0;
+}
+.profile h2 {
+  font-size: 20px;
+  letter-spacing: -0.01em;
+  margin: 4px 0 0;
+  color: #112944;
+}
+.profile form,
+.recovery {
+  display: grid;
+  gap: 18px;
+  line-height: 1.55;
+}
+.profile form {
+  margin-top: 30px;
+}
+.profile label,
+.recovery label {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 620;
+  min-width: 0;
+}
+.profile input,
+.recovery input {
+  width: 100%;
+  min-width: 0;
+  background: #f8fafd;
+  border: 1px solid #bfcede;
+  border-radius: 9px;
+  padding: 13px;
+  color: #102440;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 440;
+}
+.profile .note,
+.recovery .note {
+  font-size: 14px;
+}
+.profile a,
+.recovery a {
+  color: #0b5799;
+  font-weight: 620;
+  font-size: 14px;
+}
+.profile input:focus,
+.recovery input:focus {
+  outline: 2px solid #2372c1;
+  outline-offset: 1px;
+}
+.profile .back {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 4px;
+}
+.alert,
+.ok {
+  display: block;
+  border-radius: 8px;
+  padding: 12px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.alert {
+  background: #fff3f1;
+  color: #9a2613;
+}
+.ok {
+  background: #e1fbef;
+  color: #06634b;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  align-items: center;
+}
+.recovery {
+  margin: max(115px, 12vh) auto 8vh;
+  max-width: 560px;
+  padding: clamp(20px, 5vw, 42px);
+  border-radius: 23px;
+  box-shadow: 0 14px 56px #10325b0f;
+  background: white;
+  border: 1px solid #dae5f0;
+}
+.recovery h1 {
+  font-size: clamp(30px, 4vw, 44px);
+  font-weight: 520;
+  letter-spacing: -0.05em;
+  line-height: 1.12;
+  margin: 0;
+  color: #102b48;
+}
+.recovery form {
+  display: grid;
+  gap: 18px;
+}
+@media (max-width: 650px) {
+  .choiceHead strong {
+    font-size: 14px;
+  }
+  .choiceHead a {
+    font-size: 11px;
+  }
+  .choice .modes button {
+    padding: 11px 9px;
+  }
+  .choice .modes button b {
+    font-size: 13px;
+  }
+  .choice .modes button small {
+    font-size: 11px;
+  }
+  .password,
+  .fields {
+    grid-template-columns: 1fr;
+  }
+  .banner {
+    width: calc(100% - 36px);
+    margin: 18px auto -8px;
+  }
+  .profile {
+    overflow-wrap: anywhere;
+    width: calc(100% - 24px);
+    margin: 18px auto;
+  }
+  .recovery {
+    width: calc(100% - 28px);
+    margin: 98px auto 5vh;
+  }
+}
+@media (max-width: 370px) {
+  .choice .modes button b {
+    font-size: 12px;
+  }
+  .choiceHead {
+    flex-wrap: wrap;
+  }
+  .choice .modes button {
+    padding-inline: 7px;
+  }
+}

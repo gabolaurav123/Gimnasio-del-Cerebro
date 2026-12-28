@@ -2,7 +2,7 @@ export const guests = [
   [
     "marisa",
     "Dra. Marisa Cardozo",
-    "Ciudadana del mundo",
+    "Argentina",
     "Médica, neuroentrenadora y fundadora del Gimnasio del Cerebro.",
     "Las capacidades humanas al servicio de la Nueva Humanidad.",
   ],

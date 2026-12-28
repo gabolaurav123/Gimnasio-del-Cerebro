@@ -1315,6 +1315,257 @@
     transform: translateY(0);
   }
 }
+
+.register {
+  padding: clamp(44px, 5.2vw, 92px) 0;
+  scroll-margin-top: 0;
+}
+.register .wrap {
+  grid-template-columns: minmax(0, 0.8fr) minmax(540px, 1.2fr);
+  gap: clamp(30px, 5vw, 90px);
+}
+.intro h1,
+.intro h2 {
+  font:
+    500 clamp(50px, 5vw, 86px)/1.06 Georgia,
+    serif;
+  letter-spacing: -0.05em;
+  margin: 18px 0;
+}
+.intro h1 i,
+.intro h2 i {
+  color: var(--gold);
+}
+.register .intro p {
+  font-size: 16px;
+  line-height: 1.7;
+  max-width: 32em;
+}
+.register .intro .details {
+  margin: 27px 0 0;
+  gap: 11px;
+  font-size: 15px;
+}
+.register .intro .details span:last-child {
+  font-size: 13px;
+  color: var(--gold);
+}
+.intro a.formLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  border-bottom: 1px solid #ddc793bb;
+  margin-top: 34px;
+  color: var(--gold);
+  padding-bottom: 3px;
+}
+.register.direct {
+  min-height: 100svh;
+  padding: 0 0 40px;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+}
+.direct .wrap {
+  flex: 1;
+}
+.mini {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #fff;
+  width: min(90%, 1210px);
+  margin: 0 auto;
+  padding: 19px 0 26px;
+}
+.mini a:last-child {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--gold);
+  font-size: 13px;
+  font-weight: 600;
+}
+.form {
+  gap: 14px;
+  padding: clamp(22px, 2.3vw, 36px);
+  text-align: left;
+}
+.form input:not([type="checkbox"]),
+.form select {
+  height: 45px;
+  padding-inline: 10px;
+  text-overflow: ellipsis;
+}
+.form .check a,
+.signed a {
+  color: #07528c;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.form label.check {
+  font-size: 12.5px;
+}
+.form input[type="checkbox"] {
+  margin: 1px 0 0;
+}
+.form .check span {
+  display: block;
+}
+.form small {
+  font-size: 12px;
+}
+.signed {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  background: #edf6fa;
+  border-radius: 9px;
+  color: #103558;
+  font-size: 13px;
+}
+.signed b {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.signed a {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 12px;
+}
+.next {
+  background: #173452;
+  border: 1px solid #e8ca8755;
+  border-radius: 15px;
+  display: grid;
+  gap: 8px;
+  padding: 18px 22px;
+  width: min(100%, 520px);
+  color: white;
+}
+.next a,
+.next strong {
+  color: #ffe1a3;
+  font-weight: 650;
+  font-size: 15px;
+}
+.next a {
+  text-underline-offset: 4px;
+  text-decoration: underline;
+}
+.access .next p,
+.access .next small {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #f1f6ff;
+  margin: 0;
+}
+.access .next small {
+  display: block;
+  color: #dae7f7;
+  border-top: 1px solid #ffffff25;
+  padding-top: 10px;
+  margin-top: 5px;
+}
+@media (max-width: 1050px) {
+  .register .wrap {
+    grid-template-columns: 1fr;
+    gap: 24px;
+    max-width: 640px;
+    margin-inline: auto;
+  }
+  .intro {
+    text-align: center;
+  }
+  .intro h1,
+  .intro h2 {
+    margin: 10px 0;
+    font-size: clamp(34px, 6vw, 52px);
+  }
+  .register .intro p,
+  .intro a.formLink {
+    display: none;
+  }
+  .register .intro .details {
+    justify-content: center;
+    flex-wrap: wrap;
+    flex-direction: row;
+    gap: 8px 14px;
+    font-size: 13px;
+    margin-top: 13px;
+  }
+  .register .intro .details span:last-child {
+    flex-basis: 100%;
+    justify-content: center;
+  }
+  .mini {
+    max-width: 640px;
+  }
+}
+@media (max-width: 680px) {
+  .register .wrap {
+    width: 93%;
+    gap: 21px;
+  }
+  .register {
+    padding: 32px 0;
+  }
+  .register.direct {
+    padding-bottom: 18px;
+  }
+  .form {
+    padding: 21px 17px;
+    gap: 14px;
+  }
+  .form input:not([type="checkbox"]),
+  .form select {
+    font-size: 16px;
+    height: 46px;
+  }
+  .form .row {
+    gap: 13px;
+  }
+  .mini {
+    padding: 15px 0 21px;
+  }
+  .mini .brand img {
+    width: 40px;
+    height: 40px;
+  }
+  .intro h1,
+  .intro h2 {
+    font-size: clamp(31px, 8vw, 44px);
+  }
+  .intro .kicker {
+    font-size: 10px;
+    letter-spacing: 0.14em;
+  }
+  .register .intro .details {
+    gap: 7px 12px;
+    margin-top: 9px;
+  }
+  .register .intro .details span:first-child {
+    font-size: 13px;
+  }
+  .register .intro .details span:nth-child(2) {
+    display: none;
+  }
+  .register .intro .details span:last-child {
+    font-size: 12px;
+  }
+  .form .cta {
+    min-height: 54px;
+    padding-inline: 12px;
+  }
+  .form .cta svg {
+    flex-shrink: 0;
+  }
+  .next {
+    padding: 15px;
+  }
+}
 @keyframes drift {
   0% {
     transform: scale(1);

@@ -20,22 +20,11 @@ import {
   ArrowDown,
 } from "lucide-react";
 import { base, endsAt, motto, startsAt, title } from "../../lib/celebration/event";
-import { countries, getMedia } from "../../lib/celebration/store";
+import { getMedia } from "../../lib/celebration/store";
 import { guests, questions } from "./people";
 import { Brand, Star, Footer, YouTube } from "./Shell";
-import {
-  Action,
-  Agenda,
-  Animated,
-  Countdown,
-  OpenAgenda,
-  Orbit,
-  GuestDeck,
-  RegistrationGate,
-  Times,
-  Video,
-} from "./Experience";
-import { Signup } from "./Signup";
+import { Action, Agenda, Animated, Countdown, OpenAgenda, Orbit, GuestDeck, Times, Video } from "./Experience";
+import { Registration } from "./Registration";
 import s from "./event.module.css";
 
 export const dynamic = "force-dynamic";
@@ -169,6 +158,7 @@ export default async function Celebration() {
         </div>
       </section>
       <Countdown initial={now} />
+      <Registration now={now} />
       <div className={s.flow}>
         <Times />
         <section className={s.letter}>
@@ -358,33 +348,6 @@ export default async function Celebration() {
         </section>
         <Action place="sticky" initial={now} />
       </div>
-      <section id="inscripcion" className={s.register}>
-        <div className={s.wrap}>
-          <RegistrationGate initial={now}>
-            <div data-reveal="">
-              <span className={s.kicker}>Inscripción gratuita</span>
-              <h2>
-                ¡Quiero ser parte <i>de esta celebración!</i>
-              </h2>
-              <p>
-                Confirmá tu participación para guardar el acceso a YouTube, sumar la fecha a tu calendario e
-                invitar a tus amigos.
-              </p>
-              <div className={s.details}>
-                <span>
-                  <CalendarDays />
-                  Miércoles 30 de diciembre de 2026
-                </span>
-                <span>
-                  <YouTube />
-                  En vivo por YouTube · 2 horas
-                </span>
-              </div>
-            </div>
-            <Signup countries={countries} />
-          </RegistrationGate>
-        </div>
-      </section>
       <section id="preguntas" className={s.faq}>
         <div className={s.wrap}>
           <div>

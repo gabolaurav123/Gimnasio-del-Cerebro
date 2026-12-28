@@ -1,3 +1,5 @@
+import { prepare } from "../../../../lib/celebration/store";
+import { eventId } from "../../../../lib/celebration/event";
 import { access, body, failure, json } from "../../../../lib/inbox/http";
 import { DirectoryError, ingest, normalized } from "../../../../lib/inbox/intake.mjs";
 import { syncWebsite } from "../../../../lib/inbox/site";
@@ -5,9 +7,15 @@ import { syncWebsite } from "../../../../lib/inbox/site";
 export async function GET(request:Request) {
   try {
     const {sql,admin}=await access(request);
+    await prepare(sql);
     const more=await syncWebsite(sql);
     const page=Math.max(0,Math.min(Number.parseInt(new URL(request.url).searchParams.get("page")||"0",10)||0,1000));
-    const rows=await sql`SELECT id,name,email,phone,country,notes,stage,channels,revision,updated FROM crm_directory
+    const rows=await sql`SELECT id,name,email,phone,country,notes,stage,channels,revision,updated,
+      COALESCE((SELECT string_agg(concat_ws(' · ', NULLIF(r.account_mode,''),r.relationship,
+        CASE WHEN r.remind THEN 'Avisos por WhatsApp' ELSE 'Sin avisos' END,
+        CASE WHEN r.news THEN 'Novedades por correo' ELSE 'Sin novedades' END,
+        NULLIF(r.source,''),NULLIF(r.medium,''),NULLIF(r.campaign,'')),' | ')
+        FROM gdc_registrations r WHERE r.person=d.id AND r.event=${eventId}),'') AS celebration FROM crm_directory d
       ORDER BY created DESC,id LIMIT 501 OFFSET ${page*500}`;
     return json({rows:rows.slice(0,500),next:rows.length>500,more,admin});
   } catch(error) { return failure(error); }

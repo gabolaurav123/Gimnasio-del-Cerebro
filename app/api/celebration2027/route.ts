@@ -1,3 +1,5 @@
+import { getRequestCustomer, customerSessionCookie } from "../../../lib/customer-auth";
+import { accountSetup } from "../../../lib/customer-onboarding";
 import { requestIsSameOrigin } from "../../../lib/auth";
 import { parseRegistration, register } from "../../../lib/celebration/store";
 import { database } from "../../../lib/inbox/site";
@@ -16,9 +18,14 @@ export async function POST(request: Request) {
     return json({ error: "Esperá un minuto antes de volver a intentar." }, 429);
   recordRateLimitFailure(key, options);
   try {
-    const data = parseRegistration(await body(request));
-    await register(await database(), data);
-    return json({ ok: true }, 201);
+    const input = await body(request);
+    const data = parseRegistration(input);
+    const session = await getRequestCustomer(request);
+    const account = await accountSetup(input, data, session);
+    await register(await database(), data, Date.now(), account.enroll);
+    const result = json({ ok: true }, 201);
+    if (account.token()) result.headers.set("set-cookie", customerSessionCookie(account.token()));
+    return result;
   } catch (e) {
     const res = failure(e);
     return res.status >= 500

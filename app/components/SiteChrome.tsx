@@ -71,7 +71,7 @@ export function SiteHeader({ notifications = [] }: { notifications?: PublicNotif
         </nav>
         <div className="site-header__actions">
           <details className="notification-menu"><summary aria-label={`Novedades${notifications.length ? `, ${notifications.length} disponibles` : ""}`}><Bell size={19} />{notifications.length > 0 && <span>{notifications.length}</span>}</summary><div className="notification-menu__panel"><div><strong>Novedades</strong><small>Eventos y descuentos</small></div>{notifications.length ? notifications.map((item) => <a href={item.href} key={item.id}>{item.kind === "event" ? <CalendarDays size={17} /> : <Tag size={17} />}<span><strong>{item.title}</strong><small>{item.detail}</small></span></a>) : <p>No hay novedades publicadas por ahora.</p>}</div></details>
-          <a className="login-link" href="/login">Ingresar</a>
+          <a className="login-link" href="/login">Ingresar</a><a className="login-link gdc-register-link" href="/login?mode=register">Crear cuenta</a>
           <a className="button button--whatsapp button--small" href={whatsappUrl("Hola, visité la web de Gimnasio del Cerebro y quisiera recibir más información.", whatsapp)} target="_blank" rel="noreferrer">
             <MessageCircle size={17} /> WhatsApp
           </a>
@@ -83,7 +83,7 @@ export function SiteHeader({ notifications = [] }: { notifications?: PublicNotif
       <div id="mobile-menu" hidden={!open} className={`mobile-menu ${open ? "mobile-menu--open" : ""}`}>
         <nav className="shell" aria-label="Navegación móvil">
           {nav.map((item) => <div className="mobile-nav-group" key={item.href}><a className={item.featured ? "nav-event-link" : undefined} href={item.href} aria-current={pathname === item.href ? "page" : undefined} onClick={() => setOpen(false)}><span>{item.featured && <Zap size={16} aria-hidden="true" />}{item.label}</span><ArrowUpRight size={17} /></a>{item.children?.filter((child) => child.href !== item.href).map((child) => <a className="mobile-nav-child" href={child.href} aria-current={pathname === child.href ? "page" : undefined} key={child.href} onClick={() => setOpen(false)}>{child.label}<ArrowUpRight size={15} /></a>)}</div>)}
-          <a href="/login" onClick={() => setOpen(false)}>Ingresar o crear cuenta<ArrowUpRight size={17} /></a>
+          <a href="/login" onClick={() => setOpen(false)}>Ingresar<ArrowUpRight size={17} /></a><a href="/login?mode=register" onClick={()=>setOpen(false)}>Crear cuenta<ArrowUpRight size={17} /></a>
         </nav>
       </div>
     </header>
@@ -107,7 +107,7 @@ export function SiteFooter({ associates = [], social = {} }: { associates?: Asso
         <div><h3>Entrenamientos</h3><a href="/entrenamientos/programas">Programas</a><a href="/entrenamientos/cursos">Cursos</a><a href="/entrenamientos/neuroretos">Neuroretos</a><a href="/entrenamientos/talleres">Talleres</a><a href="/eventos">Eventos</a></div>
         <div><h3>Conectar</h3><SocialLinks profiles={social} whatsapp={whatsapp} /><a href={whatsappUrl("Hola, quisiera recibir información sobre los entrenamientos de Gimnasio del Cerebro.", whatsapp)} target="_blank" rel="noreferrer">{formatWhatsAppNumber(whatsapp)}</a>{social.contactEmail && <a href={"mailto:" + social.contactEmail}>{social.contactEmail}</a>}<a href="/contacto">Enviar una consulta</a><a href="/agenda">Agendar una cita</a><a href="/privacidad">Privacidad</a><a href="/terminos">Términos</a><a href="/cookies">Cookies</a></div>
       </div>
-      <div className="shell footer-bottom"><span>© {year} {social.siteName || "Gimnasio del Cerebro"}</span><span>Conocimiento · Desarrollo humano · Tecnología</span><a href="/login">Ingresar</a></div>
+      <div className="shell footer-bottom"><span>© {year} {social.siteName || "Gimnasio del Cerebro"}</span><span>Conocimiento · Desarrollo humano · Tecnología</span><a href="/login">Ingresar</a><a href="/login?mode=register">Crear cuenta</a></div>
     </footer>
   );
 }
