@@ -1,0 +1,533 @@
+@import "./typography.css";
+.invite,
+.strip {
+  --cream: #ffe8b8;
+  --gold: #f0cb83;
+  background-color: #07172b;
+  color: #fff;
+  font:
+    500 15px/1.45 Encuentro,
+    Arial,
+    sans-serif;
+}
+:global(html):has(.invite[open]) {
+  overflow: hidden;
+}
+.invite {
+  position: fixed;
+  inset: 0;
+  width: min(632px, calc(100% - 30px));
+  max-width: none;
+  max-height: calc(100vh - 30px);
+  max-height: calc(100dvh - 30px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid #f3d89480;
+  border-radius: 24px;
+  box-shadow: 0 30px 120px #0009;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  color-scheme: dark;
+}
+.invite::backdrop {
+  background: rgb(2 9 22 / 76%);
+  backdrop-filter: blur(6px);
+}
+.poster {
+  position: relative;
+  background: radial-gradient(ellipse 80% 60% at 50% 100%, #102c48, #061326);
+  text-align: center;
+}
+.invite button {
+  cursor: pointer;
+}
+.invite :is(a, button):focus-visible,
+.strip:focus-visible {
+  outline: 3px solid #fff3b9;
+  outline-offset: 3px;
+}
+.close {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  z-index: 1;
+  top: 15px;
+  right: 15px;
+  width: 42px;
+  height: 42px;
+  background: #031226b8;
+  border: 1px solid #ffffff70;
+  border-radius: 50%;
+  transition: background 0.2s;
+}
+.close:hover {
+  background: #27415b;
+}
+.sky {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  text-align: left;
+  padding: 33px 6% 62px;
+}
+.sky::before,
+.sky::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.sky::before {
+  background: url(/celebration/amanecer-small.webp) 57% center / cover;
+}
+.sky::after {
+  background:
+    linear-gradient(0deg, #061326 0%, transparent 27%),
+    linear-gradient(90deg, #041122de 4%, #02102788 37%, transparent 70%);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-transform: uppercase;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--cream);
+}
+.brand img {
+  border-radius: 50%;
+}
+.sky h2:focus {
+  outline: none;
+}
+.sky h2 {
+  max-width: 100%;
+  width: max-content;
+  font:
+    530 clamp(44px, 9.2vw, 64px)/1 Celebration,
+    Georgia,
+    serif;
+  letter-spacing: -0.05em;
+  margin: 28px 0 0;
+  text-transform: uppercase;
+}
+.sky h2 span {
+  font-size: 0.72em;
+  color: var(--cream);
+  display: block;
+  margin: 4px 0 14px;
+}
+.sky small {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  color: var(--cream);
+  font-size: 0.33em;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+}
+.sky small::before,
+.sky small::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: currentColor;
+}
+.details {
+  position: relative;
+  margin-top: -10px;
+  padding-inline: 5%;
+  padding-bottom: 11px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.motto {
+  font:
+    italic 400 clamp(22px, 4.55vw, 32px)/1.26 Saludo,
+    Georgia,
+    serif;
+  color: var(--cream);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  margin: 0;
+}
+.host {
+  margin: 8px 0 20px;
+}
+.date {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  color: #e0eafd;
+}
+.date time,
+.date span,
+.stream {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.date time {
+  color: white;
+  font-weight: 710;
+  font-size: 18px;
+}
+.date svg,
+.stream svg {
+  height: 18px;
+  width: 18px;
+  color: var(--gold);
+  flex-shrink: 0;
+}
+.stream {
+  margin: 6px 0 22px;
+  color: #e0eafd;
+}
+.stream svg {
+  width: 20px;
+}
+.action {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 15px;
+  width: min(100%, 370px);
+  border-radius: 40px;
+  padding: 16px 18px;
+  font-size: 17px;
+  font-weight: 765;
+  color: #061528;
+  background: linear-gradient(108deg, #dfb566, #ffe7af 53%, #f2c476);
+  box-shadow:
+    inset 0 1px 0 #fff5cd,
+    0 5px 22px #e0ae441f;
+  transition:
+    transform 0.2s ease,
+    filter 0.2s ease;
+}
+.action:hover,
+.strip:hover .action {
+  filter: brightness(1.08);
+  transform: translateY(-2px);
+}
+.continue {
+  margin-top: 5px;
+  font-size: 13px;
+  font-weight: 520;
+  color: #d3deeb;
+  padding: 13px 18px;
+}
+.continue:hover {
+  color: white;
+  text-decoration: underline;
+}
+.strip {
+  display: block;
+  margin-top: 88px;
+  background:
+    linear-gradient(90deg, #06142990, #0512289d 44%, #0714263d 84%, #06142699),
+    url(/celebration/amanecer-small.webp) 50% 43% / cover;
+  border-block: 1px solid #e7c37566;
+}
+.strip + :global(.hero) {
+  margin-top: 0;
+  min-height: max(720px, calc(100svh - 170px));
+}
+.strip:focus-visible {
+  outline-offset: -4px;
+}
+.inner {
+  width: min(1180px, calc(100% - 48px));
+  margin: auto;
+  min-height: 80px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+}
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 24px;
+  text-shadow: 0 1px 8px #000;
+}
+.summary b {
+  font:
+    600 clamp(21px, 2.15vw, 31px)/1.25 Celebration,
+    Georgia,
+    serif;
+  letter-spacing: -0.025em;
+  color: var(--cream);
+}
+.summary span {
+  font-weight: 600;
+  font-size: 14px;
+}
+.strip .action {
+  flex: 0 0 auto;
+  width: auto;
+  font-size: 14px;
+  padding: 13px 21px;
+  gap: 12px;
+}
+@media (max-width: 920px) {
+  .summary {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .summary span {
+    font-size: 13px;
+  }
+}
+@media (max-width: 820px) {
+  .strip {
+    margin-top: 74px;
+    background-position: 65% 43%;
+  }
+  .inner {
+    width: calc(100% - 36px);
+  }
+}
+@media (max-width: 610px) {
+  .invite {
+    border-radius: 19px;
+  }
+  .brand {
+    font-size: 8px;
+    gap: 8px;
+    letter-spacing: 0.11em;
+  }
+  .brand img {
+    width: 34px;
+    height: 34px;
+  }
+  .close {
+    top: 10px;
+    right: 10px;
+  }
+  .sky {
+    padding: 20px 6% 76px;
+  }
+  .sky::before {
+    background-position: 61% 50%;
+  }
+  .sky::after {
+    background:
+      linear-gradient(0deg, #061326 0%, transparent 32%),
+      linear-gradient(90deg, #041122eb 4%, #02102770 55%, transparent 84%);
+  }
+  .sky h2 {
+    font-size: clamp(35px, 9.6vw, 55px);
+    margin-top: 28px;
+  }
+  .details {
+    font-size: 13px;
+  }
+  .date time {
+    font-size: 16px;
+  }
+  .host {
+    font-size: 12.5px;
+    margin-bottom: 17px;
+  }
+  .action {
+    padding: 14px;
+    font-size: 16px;
+  }
+  .strip {
+    background-position: 78% 44%;
+  }
+  .summary b {
+    font-size: clamp(15px, 3.8vw, 22px);
+  }
+  .summary span {
+    font-size: 11px;
+  }
+  .inner {
+    min-height: 72px;
+    gap: 6px;
+    width: calc(100% - 28px);
+  }
+  .strip .action {
+    font-size: 12px;
+    padding: 13px 12px;
+    gap: 6px;
+  }
+  .strip .action svg {
+    width: 14px;
+  }
+}
+@media (max-width: 450px) {
+  .strip .action svg {
+    display: none;
+  }
+  .summary b {
+    max-width: 185px;
+    text-wrap: balance;
+  }
+  .strip .action {
+    padding-inline: 11px;
+  }
+  .brand {
+    max-width: 78%;
+  }
+  .sky::before {
+    background-position: 62% 50%;
+  }
+}
+@media (max-height: 660px) {
+  .sky {
+    padding-block: 14px 39px;
+  }
+  .sky h2 {
+    font-size: 40px;
+    margin-top: 12px;
+  }
+  .sky h2 span {
+    margin-bottom: 7px;
+  }
+  .motto {
+    font-size: 22px;
+  }
+  .host {
+    margin: 6px 0 12px;
+  }
+  .stream {
+    margin: 4px 0 13px;
+  }
+}
+@media (max-width: 360px) {
+  .details {
+    font-size: 12px;
+  }
+  .host {
+    font-size: 12px;
+  }
+  .summary b {
+    font-size: 14px;
+  }
+  .summary span {
+    font-size: 10px;
+  }
+}
+@media (max-height: 530px) and (min-width: 525px) {
+  .invite {
+    width: min(760px, calc(100% - 20px));
+    max-height: calc(100dvh - 14px);
+  }
+  .poster {
+    display: grid;
+    grid-template-columns: 43% 57%;
+    align-items: stretch;
+  }
+  .sky {
+    padding: 19px 6%;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .sky::before {
+    background-position: 59% 60%;
+  }
+  .sky::after {
+    background:
+      linear-gradient(180deg, #031227dc 10%, #03122766 52%, transparent 80%),
+      linear-gradient(270deg, #061326, transparent 16%);
+  }
+  .sky h2 {
+    font-size: clamp(29px, 5.8vw, 45px);
+    margin-top: 16px;
+  }
+  .sky h2 span {
+    font-size: 0.64em;
+  }
+  .brand {
+    font-size: 8px;
+    max-width: 185px;
+  }
+  .brand img {
+    width: 32px;
+    height: 32px;
+  }
+  .details {
+    margin: 0;
+    font-size: 12px;
+    padding: 18px 16px 3px;
+    justify-content: center;
+  }
+  .close {
+    top: 5px;
+    right: 5px;
+    width: 35px;
+    height: 35px;
+  }
+  .motto {
+    font-size: 20px;
+    max-width: 80%;
+  }
+  .host {
+    font-size: 12px;
+    margin: 5px 0 8px;
+  }
+  .date {
+    gap: 3px;
+  }
+  .date time {
+    font-size: 14px;
+  }
+  .stream {
+    margin: 3px 0 10px;
+  }
+  .details .action {
+    font-size: 15px;
+    padding: 11px 12px;
+  }
+  .continue {
+    font-size: 12px;
+    padding: 9px 15px;
+    margin-top: 1px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .invite[open] {
+    animation: present 0.45s cubic-bezier(0.2, 0.75, 0.26, 1);
+  }
+  .invite[open]::backdrop {
+    animation: appear 0.3s ease;
+  }
+  .invite[open] .sky::before {
+    animation: sunrise 8s ease-out both;
+  }
+}
+@keyframes present {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes sunrise {
+  from {
+    transform: scale(1.07);
+  }
+  to {
+    transform: scale(1);
+  }
+}

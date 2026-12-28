@@ -1,4 +1,3 @@
-.pill,
 .banner {
   display: flex;
   align-items: center;
@@ -9,17 +8,6 @@
     border-color 0.25s,
     background-color 0.25s;
 }
-.pill {
-  max-width: 100%;
-  width: fit-content;
-  font-size: 13px;
-  padding: 11px 16px;
-  border-radius: 28px;
-  background: #10243cd9;
-  margin-bottom: 24px;
-  line-height: 1.5;
-}
-.pill:hover,
 .banner:hover {
   border-color: #fee1a5;
   background-color: #1b385a;
@@ -60,10 +48,5 @@
   }
   .banner svg:first-child {
     display: none;
-  }
-  .pill {
-    font-size: 12px;
-    gap: 8px;
-    padding: 11px 13px;
   }
 }
