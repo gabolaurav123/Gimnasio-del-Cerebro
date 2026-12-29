@@ -93,3 +93,11 @@ export function youtubeId(raw: string) {
   }
 }
 export const watch = (video: string) => (video ? "https://www.youtube.com/watch?v=" + video : channel);
+export const stream = (id: string) => id ? "https://youtube.com/live/" + id + "?feature=share" : base + "/acceso";
+
+// Accept Zoom meeting invitations only. Never forward arbitrary redirect links.
+export function meetingLink(raw: string) {
+  if (!/^https:\/\/(?:[a-z0-9-]+\.)?zoom\.us\/j\/\d{9,11}(?:\?pwd=[A-Za-z0-9._~-]{1,128})?$/i.test(raw))
+    return "";
+  return raw;
+}

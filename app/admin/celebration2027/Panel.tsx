@@ -88,11 +88,11 @@ export default function Panel() {
       <form onSubmit={save} className={s.card}>
         <h2>Acceso y video de invitación</h2>
         <p>
-          Podés completar los enlaces por separado. El calendario y las confirmaciones enlazan a{" "}
+          El vivo de YouTube es público. Solo los participantes reciben el enlace de Zoom por correo y en{" "}
           <a href="/celebration2027/acceso" target="_blank" rel="noreferrer">
             la página de acceso
           </a>
-          , donde aparece el canal oficial mientras falta el vivo.
+          . La sala de Zoom se oculta al finalizar el encuentro.
         </p>
         <div className={s.fields}>
           <label>
@@ -102,6 +102,16 @@ export default function Panel() {
               type="url"
               defaultValue={settings.video ? watch(settings.video) : ""}
               placeholder="https://www.youtube.com/live/…"
+            />
+          </label>
+          <label>
+            Reunión de Zoom para inscriptos
+            <input
+              name="zoom"
+              type="url"
+              autoComplete="off"
+              defaultValue={settings.zoom}
+              placeholder="https://us02web.zoom.us/j/…"
             />
           </label>
           <label>

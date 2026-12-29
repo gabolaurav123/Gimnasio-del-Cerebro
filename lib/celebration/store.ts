@@ -4,7 +4,7 @@ import { z } from "zod";
 import { fingerprint, init, phoneNumber, type DB, type Tx } from "../campaigns/contacts";
 import { DirectoryError, clean } from "../inbox/intake.mjs";
 import { database } from "../inbox/site";
-import { end, eventId, relationships, start, tag, youtubeId } from "./event";
+import { end, eventId, meetingLink, relationships, start, tag, youtubeId } from "./event";
 
 const names = new Intl.DisplayNames(["es"], { type: "region" });
 export const countries = getCountries()
@@ -46,7 +46,7 @@ export function parseRegistration(input: Record<string, unknown>) {
   };
 }
 export type Media = { video: string; invitation: string };
-export const settingsDefault = { video: "", invitation: "", before: "", live: "", language: "es" };
+export const settingsDefault = { video: "", invitation: "", zoom: "", before: "", live: "", language: "es" };
 export type Settings = typeof settingsDefault;
 const connections = new WeakMap<DB, Promise<unknown>>();
 export async function prepare(sql: DB) {
@@ -94,6 +94,15 @@ export async function getMedia(): Promise<Media> {
     return { video: "", invitation: "" };
   }
 }
+// Only expose the Zoom invitation to an enrolled account or the browser that just registered.
+export async function participantMeeting(sql: DB, email: string, receipt: string, now: number) {
+  if (now >= end || (!email && !receipt)) return "";
+  await prepare(sql);
+  const [record] = await sql`SELECT s.settings->>'zoom' AS meeting
+    FROM gdc_event_settings s JOIN gdc_registrations r ON s.event=r.event
+    WHERE s.event=${eventId} AND (r.id=${receipt} OR r.email=${email}) LIMIT 1`;
+  return meetingLink(record?.meeting || "");
+}
 export async function saveSettings(sql: DB, body: Record<string, unknown>) {
   const link = (key: string) => {
     const url = clean(body[key], 500),
@@ -109,7 +118,9 @@ export async function saveSettings(sql: DB, body: Record<string, unknown>) {
     ![before, live].every((v) => !v || /^gdc_celebration_[a-z0-9_]+$/.test(v))
   )
     throw new DirectoryError("Revisá el idioma y los nombres de las plantillas GDC Celebration.");
-  const settings = { video: link("video"), invitation: link("invitation"), before, live, language };
+  const zoom = body.zoom === undefined ? (await getSettings(sql)).zoom : clean(body.zoom, 500);
+  if (zoom && !meetingLink(zoom)) throw new DirectoryError("Usá el enlace de la reunión de Zoom con su clave.");
+  const settings = { video: link("video"), invitation: link("invitation"), zoom, before, live, language };
   await sql`INSERT INTO gdc_event_settings(event,settings) VALUES(${eventId},${sql.json(settings)})
     ON CONFLICT(event) DO UPDATE SET settings=excluded.settings,updated=now()`;
 }
@@ -148,7 +159,7 @@ export async function register(
   if (now >= end) throw new DirectoryError("Este encuentro ya finalizó.", 410);
   await prepare(sql);
   // A registration, CRM identity, permissions and receipts commit together.
-  await sql.begin(async (tx) => {
+  return sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':people'))`;
     const [previous] =
       await tx`SELECT id,person,account_mode FROM gdc_registrations WHERE event=${eventId} AND email=${r.email}`;
@@ -158,7 +169,7 @@ export async function register(
         if (!previous.account_mode)
           await tx`UPDATE gdc_registrations SET account_mode=${mode} WHERE id=${previous.id}`;
       }
-      return;
+      return "";
     }
     const channel = "GDC Celebration";
     const person = await captureContact(tx, r, channel, tag + " · " + r.relationship);
@@ -187,6 +198,7 @@ export async function register(
       await queue("before", start - 3600000, start - 15 * 60000);
       await queue("live", start, start + 20 * 60000);
     }
+    return id;
   });
 }
 

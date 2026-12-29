@@ -10,6 +10,7 @@ import {
   Copy,
   CalendarPlus,
   Share2,
+  Video as Meeting,
   Download,
   ArrowUpRight,
 } from "lucide-react";
@@ -23,6 +24,7 @@ import {
   regions,
   share,
   start,
+  stream,
   watch,
 } from "../../lib/celebration/event";
 import { Star, YouTube } from "./Shell";
@@ -331,7 +333,7 @@ export function OpenAgenda({ nav = false }: { nav?: boolean }) {
     </a>
   );
 }
-export function AccessTools({ video, initial, thanks }: { video: string; initial: number; thanks: boolean }) {
+export function AccessTools({ video, zoom, initial, thanks }: { video: string; zoom: string; initial: number; thanks: boolean }) {
   const [copied, setCopied] = useState("");
   const now = useClock(initial);
   const zone = useLocal();
@@ -347,7 +349,7 @@ export function AccessTools({ video, initial, thanks }: { video: string; initial
         )}
       </div>
       {video ? (
-        <a className={s.cta} href={watch(video)} target="_blank" rel="noreferrer">
+        <a className={s.cta} href={stream(video)} target="_blank" rel="noreferrer">
           <YouTube />
           {now >= end ? "Ver en YouTube" : "Acceder al evento en YouTube"}
           <ArrowUpRight />
@@ -366,6 +368,18 @@ export function AccessTools({ video, initial, thanks }: { video: string; initial
       )}
       {now < end && (
         <>
+          {zoom ? (
+            <>
+              <a className={s.meeting} href={zoom} target="_blank" rel="noreferrer">
+                <Meeting size={19} /> Entrar por Zoom <ArrowUpRight size={18} />
+              </a>
+              <small>Elegí una de las dos opciones. El acceso a Zoom es para inscriptos.</small>
+            </>
+          ) : video && (
+            <a className={s.secondary} href={thanks ? "/login?next=/celebration2027/acceso" : "/celebration2027/inscripcion"}>
+              {thanks ? "Ingresá a tu cuenta para ver Zoom" : "Inscribirme para participar por Zoom"} <ArrowUpRight size={16} />
+            </a>
+          )}
           <div className={s.tools}>
             <a href={calendar} target="_blank" rel="noreferrer">
               <CalendarPlus size={18} /> Google Calendar

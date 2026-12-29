@@ -60,7 +60,7 @@ export async function tickCelebration(sql: DB) {
       await deliver(
         c,
         {
-          ...confirmation(r.name, r.email, settings.video),
+          ...confirmation(r.name, r.email, settings.video, settings.zoom),
           from: "Gimnasio del Cerebro <" + c.from + ">",
           reply_to: c.reply || undefined,
         },

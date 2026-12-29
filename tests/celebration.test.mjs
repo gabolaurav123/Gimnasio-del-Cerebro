@@ -99,7 +99,22 @@ test("GDC Celebration · admite enlaces de YouTube sin parámetros y conserva un
   assert.deepEqual([...mail.to], [fakeEmail]);
   assert.match(mail.html, /A&amp;B/);
   assert.ok(mail.text.includes(event.base + "/acceso"));
-  assert.ok(notice.confirmation("Vera", fakeEmail, id).html.includes(event.watch(id)));
+  assert.ok(notice.confirmation("Vera", fakeEmail, id).html.includes(event.stream(id)));
+});
+
+const zoomSample = "https://us02web.zoom.us/j/12345678901?pwd=Sample_9-Example.1";
+test("Celebration · Zoom y YouTube en las confirmaciones, solo invitaciones de Zoom válidas", () => {
+  const live = "1To_R6Klm6s";
+  const mail = notice.confirmation("Ejemplo", fakeEmail, live, zoomSample);
+  for (const version of [mail.text, mail.html]) {
+    assert.ok(version.includes("https://youtube.com/live/1To_R6Klm6s?feature=share"));
+    assert.ok(version.includes(zoomSample));
+  }
+  for (const bad of ["http://zoom.us/j/123456789", "https://zoom.us.example.org/j/123456789",
+    "https://zoom.us/j/123456789?next=abc", zoomSample + '" onfocus="bad', "javascript:bad"]) {
+    assert.equal(event.meetingLink(bad), "");
+    assert.ok(!notice.confirmation("Ejemplo", fakeEmail, live, bad).html.includes("Entrar por Zoom"));
+  }
 });
 
 // Optional local PostgreSQL integration. The transaction is exercised against an isolated schema
@@ -128,11 +143,20 @@ test(
       assert.equal((await sql`SELECT * FROM gdc_event_messages`).length, 3);
       await db.saveSettings(sql, {
         video: "https://youtu.be/abcdefg1234",
+        zoom: zoomSample,
         before: "gdc_celebration_previo",
         live: "gdc_celebration_inicio",
         language: "es",
       });
       assert.equal((await db.getSettings(sql)).video, "abcdefg1234");
+      assert.equal((await db.getSettings(sql)).zoom, zoomSample);
+      const [enrolled] = await db.listRegistrations(sql);
+      assert.equal(await db.participantMeeting(sql, fakeEmail, "", now), zoomSample);
+      assert.equal(await db.participantMeeting(sql, "", enrolled.id, now), zoomSample);
+      assert.equal(await db.participantMeeting(sql, "other@example.org", "no", now), "");
+      assert.equal(await db.participantMeeting(sql, fakeEmail, enrolled.id, event.end), "");
+      assert.equal(await db.register(sql, r, now), "");
+      await assert.rejects(db.saveSettings(sql, { zoom: "https://zoom.us.invalid/j/123456789" }), /Zoom/);
       await sql`INSERT INTO crm_meta(channel,vault,subscribed,verified) VALUES('whatsapp','test',now(),now())`;
       await sql`UPDATE gdc_event_messages SET due=now()-interval '1 min',expires=now()+interval '15 min'`;
       let ready = false,
@@ -172,6 +196,7 @@ test(
       await Promise.all([queue.tickCelebration(sql), queue.tickCelebration(sql)]);
       assert.equal(accepted.length, 1);
       assert.equal(accepted[0].to[0], fakeEmail);
+      assert.ok(accepted[0].html.includes(zoomSample));
       assert.equal((await quota.budget(sql)).today, 1);
       const blocked = "baja-ce@example.org";
       await contacts.block(sql, "email", blocked, "Test");

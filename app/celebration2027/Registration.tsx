@@ -27,8 +27,8 @@ export async function Registration({ now, direct = false }: { now: number; direc
               Inscripción <i>gratuita</i>
             </Heading>
             <p>
-              Confirmá tu lugar para celebrar junto a la Dra. Marisa Cardozo y sus invitados. Al terminar,
-              guardá el acceso y agregá la fecha a tu calendario.
+              Inscribite para recibir los enlaces de YouTube y Zoom. Cuando termines, guardá el acceso
+              y agregá la fecha a tu calendario.
             </p>
             <div className={s.details}>
               <span>

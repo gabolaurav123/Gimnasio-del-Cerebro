@@ -2,13 +2,19 @@ import { currentProfile } from "../../lib/customer-onboarding";
 import { mailStatus } from "../../lib/campaigns/email";
 import { database } from "../../lib/inbox/site";
 import { CheckCircle2 } from "lucide-react";
-import { getMedia } from "../../lib/celebration/store";
+import { cookies } from "next/headers";
+import { getMedia, participantMeeting } from "../../lib/celebration/store";
 import { Brand, Footer, Star } from "./Shell";
 import { AccessTools } from "./Experience";
 import s from "./event.module.css";
 export async function Access({ thanks = false }: { thanks?: boolean }) {
+  const now = new Date().getTime();
   const { video } = await getMedia();
-  const profile = thanks ? await currentProfile() : null;
+  const profile = await currentProfile();
+  const receipt = (await cookies()).get("gdc_ce_receipt")?.value || "";
+  const zoom = (profile || receipt)
+    ? await database().then(sql => participantMeeting(sql, profile?.email || "", receipt, now)).catch(() => "")
+    : "";
   const mailReady =
     thanks &&
     (await database()
@@ -34,6 +40,7 @@ export async function Access({ thanks = false }: { thanks?: boolean }) {
             )}
           </h1>
           {thanks && <p>Tu participación gratuita está confirmada.</p>}
+          <AccessTools video={video} zoom={zoom} initial={now} thanks={thanks} />
           {thanks && (
             <div className={s.next}>
               {profile ? (
@@ -64,7 +71,6 @@ export async function Access({ thanks = false }: { thanks?: boolean }) {
               </small>
             </div>
           )}
-          <AccessTools video={video} initial={new Date().getTime()} thanks={thanks} />
         </section>
         <a href="/celebration2027">Volver a la celebración</a>
       </div>

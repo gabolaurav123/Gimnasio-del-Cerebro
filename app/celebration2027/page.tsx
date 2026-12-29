@@ -19,7 +19,7 @@ import {
   Globe2,
   ArrowDown,
 } from "lucide-react";
-import { base, endsAt, motto, startsAt, title } from "../../lib/celebration/event";
+import { base, end, endsAt, motto, startsAt, stream, title } from "../../lib/celebration/event";
 import { getMedia } from "../../lib/celebration/store";
 import { guests, questions } from "./people";
 import { Brand, Star, Footer, YouTube } from "./Shell";
@@ -138,7 +138,11 @@ export default async function Celebration() {
               </span>
               <span>
                 <YouTube />
-                En vivo por YouTube
+                {media.video ? (
+                  <a href={stream(media.video)} className={s.stream} target="_blank" rel="noreferrer">
+                    {now >= end ? "Ver en YouTube" : "En vivo por YouTube"} ↗
+                  </a>
+                ) : "En vivo por YouTube"}
               </span>
               <span>
                 <Clock3 />2 horas

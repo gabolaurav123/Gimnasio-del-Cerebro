@@ -1267,6 +1267,29 @@
 .access .cta {
   margin-top: 7px;
 }
+.access .meeting {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 13px 24px;
+  gap: 10px;
+  border: 1px solid #e4c78e;
+  color: #ffdfa1;
+  border-radius: 50px;
+  font-weight: 650;
+}
+.access .meeting:hover,
+.access .meeting:focus-visible {
+  background: #ffffff14;
+}
+.details .stream {
+  color: #ffe2aa;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.details .stream:hover {
+  color: white;
+}
 .tools {
   display: grid;
   grid-template-columns: 1fr 1fr;

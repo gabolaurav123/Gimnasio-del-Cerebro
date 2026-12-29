@@ -74,7 +74,7 @@ export const questions = [
   ],
   [
     "¿Dónde se realizará?",
-    "Nos encontramos en vivo por YouTube. Al inscribirte verás una página de acceso que podés guardar. Ahí estará el enlace al directo cuando se publique.",
+    "Podés ver el vivo en YouTube o participar por Zoom. Al inscribirte, guardá la página de acceso. Los enlaces también se envían al correo de inscripción.",
   ],
   [
     "¿Cuánto dura?",

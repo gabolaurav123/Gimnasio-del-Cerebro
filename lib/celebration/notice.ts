@@ -1,5 +1,5 @@
-import { calendar, base, title, motto, watch } from "./event";
-export function confirmation(name: string, email: string, video: string) {
+import { calendar, base, title, motto, meetingLink, stream } from "./event";
+export function confirmation(name: string, email: string, video: string, meeting = "") {
   const first = name.trim().split(/\s/)[0] || "";
   const greeting = "¡Hola, " + first + "!";
   const subject = "¡Tu participación está confirmada! " + title;
@@ -11,7 +11,9 @@ export function confirmation(name: string, email: string, video: string) {
     "Colombia 12:00 del mediodía · Argentina 14:00 · España peninsular 18:00 · México central 11:00 · Bolivia 13:00",
   ];
   const invite = video ? "Acceder al evento en YouTube" : "Guardar el acceso al evento";
-  const url = video ? watch(video) : base + "/acceso";
+  const url = stream(video);
+  const zoom = meetingLink(meeting);
+  const privateNote = "Podés elegir YouTube o Zoom. Guardá el enlace de Zoom para tu uso personal.";
   const closing = [
     video
       ? "Activá el recordatorio de YouTube para no perderte este encuentro."
@@ -33,6 +35,8 @@ export function confirmation(name: string, email: string, video: string) {
       ...paragraphs,
       invite,
       url,
+      ...(zoom ? ["Entrar por Zoom", zoom, privateNote] : []),
+      "Acceso y horarios del encuentro", base + "/acceso",
       "Agregar al calendario",
       calendar,
       ...closing,
@@ -49,6 +53,10 @@ export function confirmation(name: string, email: string, video: string) {
       '">' +
       invite +
       "</a></p>" +
+      (zoom ? '<p style="margin:0 0 18px"><a href="' + zoom +
+        '" style="display:inline-block;border-radius:28px;padding:14px 22px;background:#f4d593;color:#10243c;text-decoration:none;font-weight:bold">Entrar por Zoom</a></p>' +
+        p(privateNote) : "") +
+      '<p><a href="' + base + '/acceso">Acceso y horarios del encuentro</a></p>' +
       '<p><a href="' +
       calendar.replaceAll("&", "&amp;") +
       '">Agregar a mi calendario</a> &nbsp; · &nbsp; <a href="https://gimnasiodelcerebro.com/mi-cuenta/perfil">Mi perfil y contraseña</a></p>' +

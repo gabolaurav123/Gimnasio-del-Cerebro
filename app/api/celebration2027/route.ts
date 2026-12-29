@@ -5,6 +5,7 @@ import { parseRegistration, register } from "../../../lib/celebration/store";
 import { database } from "../../../lib/inbox/site";
 import { body, failure, json } from "../../../lib/inbox/http";
 import { checkRateLimit, rateLimitKey, recordRateLimitFailure } from "../../../lib/rate-limit";
+import { end } from "../../../lib/celebration/event";
 export async function POST(request: Request) {
   if (
     !request.headers.get("origin") ||
@@ -22,9 +23,14 @@ export async function POST(request: Request) {
     const data = parseRegistration(input);
     const session = await getRequestCustomer(request);
     const account = await accountSetup(input, data, session);
-    await register(await database(), data, Date.now(), account.enroll);
+    const receipt = await register(await database(), data, Date.now(), account.enroll);
     const result = json({ ok: true }, 201);
     if (account.token()) result.headers.set("set-cookie", customerSessionCookie(account.token()));
+    if (receipt) {
+      result.headers.append("set-cookie", "gdc_ce_receipt=" + receipt +
+        "; Path=/celebration2027; SameSite=Lax; HttpOnly; Expires=" + new Date(end).toUTCString() +
+        (process.env.NODE_ENV === "production" ? "; Secure" : ""));
+    }
     return result;
   } catch (e) {
     const res = failure(e);
