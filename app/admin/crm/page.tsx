@@ -8,13 +8,13 @@ import { CrmNav } from "./CrmNav";
 
 type Params = { vista?: string; contacto?: string; estado?: string };
 export default async function CrmPage({ searchParams }: { searchParams: Promise<Params> }) {
-  await requireAdminRole(["SUPERADMIN", "COMERCIAL"]);
+  const user = await requireAdminRole(["SUPERADMIN", "COMERCIAL"]);
   const { vista, contacto, estado } = await searchParams;
   const total = await registrationTotal().catch(() => null);
   if (vista !== "consultas") {
     return (
       <>
-        <CrmNav active="directorio" total={total} />
+        <CrmNav active="directorio" total={total} mailing={user.role === "SUPERADMIN"} />
         <Contacts
           gym
           follow={false}
@@ -27,7 +27,7 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
   const [contacts, team] = await Promise.all([getContacts(), getSalesTeam()]);
   return (
     <>
-      <CrmNav active="consultas" total={total} />
+      <CrmNav active="consultas" total={total} mailing={user.role === "SUPERADMIN"} />
       <div id="consultas" className="admin-page-heading">
         <div>
           <span>Formulario de contacto</span>

@@ -2,13 +2,16 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { clean, DirectoryError } from "../inbox/intake.mjs";
 import { marketingTemplates, sendTemplate } from "../inbox/meta";
-import { type Contact, type DB, audience, fingerprint, hash } from "./contacts";
-import { requireMail, sendEmail } from "./email";
+import { type Contact, type DB, type Tx, audience, fingerprint, hash } from "./contacts";
+import { previewMail, requireMail, sendEmail } from "./email";
 import { claim, release, MailWait, deferMail } from "./quota";
 import { invitation } from "./celebration.mjs";
-import { start, tag } from "../celebration/event";
+import { start, tag, eventId } from "../celebration/event";
 
-const specSchema = z.object({
+export const specSchema = z.object({
+  delivery: z.enum(["queue", "broadcast"]).optional(),
+  limit: z.number().int().min(1).max(100000).optional(),
+  excludeCampaign: z.string().max(128).optional(),
   title: z.string().trim().min(1).max(100),
   channel: z.enum(["email", "whatsapp"]),
   country: z.string().max(80),
@@ -40,7 +43,7 @@ const specSchema = z.object({
     .optional(),
 });
 export type Spec = z.infer<typeof specSchema>;
-function isInvitation(s: Spec) {
+export function isInvitation(s: Spec) {
   return s.channel === "email" && s.template === invitation.template;
 }
 export function invitationExpired(s: Spec, now = Date.now()) {
@@ -55,13 +58,105 @@ export function selected(p: Contact, s: Spec) {
   );
 }
 function recipient(p: Contact, s: Spec) {
-  if (isInvitation(s) && p.tags.split("|").includes(tag)) return false;
+  if (isInvitation(s) && (p.tags.split("|").includes(tag) || p.channels.split(", ").includes("GDC Celebration"))) return false;
   return selected(p, s) && (s.channel === "email" ? p.mailState : p.waState) === "Disponible";
 }
-export function review(people: Contact[], spec: Spec) {
-  const recipients = people.filter((p) => recipient(p, spec));
+export function review(people: Contact[], spec: Spec, blocked = new Set<string>()) {
+  const seen = new Set<string>();
+  const candidates = people.filter(p => {
+    if (!recipient(p, spec)) return false;
+    const key = fingerprint(spec.channel, p[spec.channel]);
+    if (seen.has(key) || blocked.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const recipients = spec.channel === "email" && spec.limit ? candidates.slice(0, spec.limit) : candidates;
   const digest = hash(JSON.stringify([spec, recipients.map((r) => [r.id, r.revision, r[spec.channel]])]));
-  return { digest, count: recipients.length, recipients };
+  return { digest, count: recipients.length, available: candidates.length, recipients };
+}
+export async function exclusions(tx: DB | Tx, spec: Spec) {
+  const skip = new Set<string>();
+  if (spec.channel !== "email") return skip;
+  if (spec.excludeCampaign && !(await tx`SELECT 1 FROM crm_campaigns WHERE id=${spec.excludeCampaign}
+    AND status<>'draft' AND spec::jsonb->>'channel'='email'`).length)
+    throw new DirectoryError("Revisa la campaña anterior que quieres excluir.");
+  if (isInvitation(spec) || spec.excludeCampaign) {
+    const rows = await tx`SELECT DISTINCT o.target FROM crm_outbox o JOIN crm_campaigns c ON c.id=o.campaign
+      WHERE o.status NOT IN ('failed','skipped') AND (c.id=${spec.excludeCampaign || ""}
+      OR (${isInvitation(spec)} AND c.spec::jsonb->>'channel'='email' AND c.spec::jsonb->>'template'=${invitation.template}))`;
+    for (const r of rows) skip.add(r.target);
+  }
+  if (isInvitation(spec)) {
+    const [table] = await tx`SELECT to_regclass('gdc_registrations') AS existing`;
+    if (table.existing) {
+      for (const r of await tx`SELECT DISTINCT lower(trim(email)) AS email FROM gdc_registrations WHERE event=${eventId}`)
+        skip.add(fingerprint("email", r.email));
+    }
+  }
+  return skip;
+}
+export async function selection(sql: DB, data: Record<string, unknown>) {
+  const read = specSchema.safeParse(data.spec);
+  if (!read.success || read.data.channel !== "email") throw new DirectoryError("Revisa la selección de Mailing.");
+  const spec = read.data;
+  if (data.action === "sampleMail") {
+    if (data.confirm !== true || typeof data.to !== "string" || !spec.subject || !spec.content || /[\r\n]/.test(spec.subject))
+      throw new DirectoryError("Revisa el asunto, el mensaje y el correo de prueba.");
+    return previewMail(sql, data.to, spec, clean(data.name, 70));
+  }
+  const people = await audience(sql);
+  const { recipients, count, available } = review(people, spec, await exclusions(sql, spec));
+  return { count, available, ids: recipients.map(r => r.id) };
+}
+
+export async function recipientLog(sql: DB, id: string) {
+  const rows = await sql`SELECT person, status FROM crm_outbox WHERE campaign=${id}`;
+  return rows;
+}
+
+// Reconcile past campaigns without ever putting these addresses in the send queue.
+const receiptSchema = z.object({
+  id: z.string().max(128), revision: z.number().int(), confirm: z.literal(true),
+  broadcastId: z.uuid(), sentAt: z.iso.datetime(),
+  members: z.array(z.object({person: z.string().min(1).max(128), target: z.string().regex(/^[a-f0-9]{64}$/)})).min(1).max(5000),
+});
+export async function recordBroadcast(sql: DB, input: unknown) {
+  const parsed = receiptSchema.safeParse(input);
+  if (!parsed.success || Date.parse(parsed.data.sentAt) > Date.now()) throw new DirectoryError("Comprueba el registro del envío.");
+  const { id, revision, broadcastId, sentAt, members } = parsed.data;
+  if (new Set(members.map(r=>r.target)).size !== members.length || new Set(members.map(r=>r.person)).size !== members.length)
+    throw new DirectoryError("El listado contiene duplicados.");
+  return sql.begin(async tx => {
+    await tx`SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':people'))`;
+    const [job] = await tx`SELECT * FROM crm_campaigns WHERE id=${id} FOR UPDATE`;
+    if (!job || job.status !== "draft" || job.revision !== revision || JSON.parse(job.spec).channel !== "email"
+      || (await tx`SELECT 1 FROM crm_campaigns WHERE broadcast_id=${broadcastId}`).length)
+      throw new DirectoryError("La campaña ya se registró o cambió. Revisa el historial.", 409);
+    const people = new Map((await audience(tx)).map(p=>[p.id,p]));
+    const records = members.map(({person,target})=>{
+      const p = people.get(person);
+      if (!p?.email || fingerprint("email",p.email)!==target) throw new DirectoryError("La lista no coincide con el CRM.",409);
+      return { id:randomBytes(32).toString("hex"), campaign:id, person, target, revision:p.revision, status:"submitted", updated:new Date(sentAt) };
+    });
+    for (let i=0;i<records.length;i+=250)
+      await tx`INSERT INTO crm_outbox ${tx(records.slice(i,i+250),"id","campaign","person","target","revision","status","updated")}`;
+    await tx`UPDATE crm_campaigns SET status='done',broadcast_id=${broadcastId},updated=${sentAt}::timestamptz,
+      revision=revision+1 WHERE id=${id}`;
+    return { registered: records.length };
+  });
+}
+
+export async function confirmationCounts(sql: DB) {
+  const [t] = await sql`SELECT to_regclass('gdc_event_messages') AS messages`;
+  if (!t.messages) return null;
+  const [totals] = await sql`SELECT count(*)::int AS total,
+    count(*) FILTER (WHERE m.status='accepted')::int AS accepted,
+    count(*) FILTER (WHERE m.status IN ('pending','processing'))::int AS pending,
+    count(*) FILTER (WHERE m.status='skipped')::int AS skipped,
+    count(*) FILTER (WHERE m.status IN ('unknown','failed','expired'))::int AS issues
+    FROM gdc_registrations r LEFT JOIN gdc_event_messages m ON m.registration=r.id AND m.kind='email'
+    WHERE r.event=${eventId}`;
+  return totals;
 }
 async function checkProvider(sql: DB, spec: Spec) {
   if (invitationExpired(spec))
@@ -87,6 +182,7 @@ async function checkProvider(sql: DB, spec: Spec) {
 }
 export async function campaigns(sql: DB) {
   const result = await sql`SELECT c.*,count(o.id)::int AS total,
+    count(*) FILTER(WHERE o.status='submitted')::int AS submitted,
     count(*) FILTER(WHERE o.status='accepted')::int AS accepted,
     count(*) FILTER(WHERE o.status='pending')::int AS pending,
     count(*) FILTER(WHERE o.status='skipped')::int AS skipped,
@@ -115,17 +211,27 @@ export async function manage(sql: DB, data: Record<string, unknown>) {
   if (!job || job.revision !== data.revision)
     throw new DirectoryError("Esta campaña cambió. Actualiza la página.", 409);
   const spec = specSchema.parse(JSON.parse(job.spec));
+  const broadcast = spec.channel === "email" && spec.delivery === "broadcast";
+  if(data.action==="resume" && job.status!=="paused") throw new DirectoryError("La campaña cambió. Revisa su estado.");
+  if (broadcast && (data.action==="launch" || data.action==="resume")) {
+    if (!(await sql`SELECT 1 FROM crm_mail_config WHERE key='marketing'`).length)
+      throw new DirectoryError("Conecta Resend Marketing antes de usar el envío masivo.");
+    if (Object.values(spec).some(v=>typeof v==="string" && v.includes("{{{")))
+      throw new DirectoryError("Usa únicamente la variable de nombre del editor.");
+  }
   if ((data.action === "launch" || data.action === "resume") && !process.env.CAMPAIGN_WORKER_TOKEN)
     throw new DirectoryError("El servicio de envío no está activo.");
-  if (data.action === "pause" && job.status === "running") {
-    await sql`UPDATE crm_campaigns SET status='paused',note='Pausada desde el panel',revision=revision+1,updated=now() WHERE id=${id} AND status='running'`;
+  if (data.action === "pause" && ["running","assembling"].includes(job.status)) {
+    const paused=await sql`UPDATE crm_campaigns SET status='paused',note='Pausada desde el panel',revision=revision+1,updated=now() WHERE id=${id} AND status=${job.status} AND revision=${job.revision} RETURNING id`;
+    if(!paused.length) throw new DirectoryError("La campaña cambió. Revisa el historial.",409);
     return { ok: true };
   }
   if (data.action === "resume" && job.status === "paused" && data.confirm === true) {
     const sender = await checkProvider(sql, spec);
     if (sender !== job.sender) throw new DirectoryError("El remitente cambió. Revisa la conexión original.");
-    await sql`UPDATE crm_campaigns SET status='running',resume_after=NULL,note='',revision=revision+1,updated=now()
-      WHERE id=${id} AND status='paused' AND revision=${job.revision}`;
+    const resumed = await sql`UPDATE crm_campaigns SET status=${broadcast ? "assembling" : "running"},resume_after=NULL,note='',revision=revision+1,updated=now()
+      WHERE id=${id} AND status='paused' AND revision=${job.revision} RETURNING id`;
+    if(!resumed.length) throw new DirectoryError("La campaña cambió. Revisa el historial.",409);
     return { ok: true };
   }
   if (job.status !== "draft") throw new DirectoryError("Solo puedes iniciar un borrador.");
@@ -133,24 +239,27 @@ export async function manage(sql: DB, data: Record<string, unknown>) {
   return sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':people'))`;
     const people = await audience(tx);
-    const { digest, count, recipients } = review(people, spec);
+    const { digest, count, recipients, available } = review(people, spec, await exclusions(tx, spec));
     if (data.action === "review")
       return {
         digest,
         count,
-        excluded: people.filter((p) => selected(p, spec)).length - count,
+        available,
+        excluded: people.filter((p) => selected(p, spec)).length - available,
+        ids: recipients.map(r => r.id),
         sample: recipients.slice(0, 4).map((p) => ({ name: p.name, to: p[spec.channel] })),
       };
+    if (broadcast && count>1000) throw new DirectoryError("Marketing Free admite hasta 1.000 contactos en toda la cuenta.");
     if (
       data.action !== "launch" ||
-      !count ||
+      !count || (spec.channel === "email" && spec.limit && spec.limit > available) ||
       data.count !== count ||
       data.digest !== digest ||
       data.confirm !== true
     )
       throw new DirectoryError("El público cambió o falta confirmar. Vuelve a revisar antes de enviar.", 409);
     const changed =
-      await tx`UPDATE crm_campaigns SET status='running',sender=${sender},revision=revision+1,updated=now()
+      await tx`UPDATE crm_campaigns SET status=${broadcast ? "assembling" : "running"},sender=${sender},revision=revision+1,updated=now()
       WHERE status='draft' AND id=${id} AND revision=${job.revision} RETURNING id`;
     if (!changed.length) throw new DirectoryError("Esta campaña ya cambió.", 409);
     const rows = recipients.map((p) => ({
@@ -176,7 +285,7 @@ export async function tick(sql: DB) {
     await sql`WITH closed AS (
       UPDATE crm_campaigns c SET status='done',note='El encuentro comenzó. Se omitieron las invitaciones pendientes.',
         updated=now(),resume_after=NULL,revision=revision+1
-      WHERE status='running' AND spec::jsonb->>'channel'='email'
+      WHERE status IN ('running','assembling') AND spec::jsonb->>'channel'='email'
         AND spec::jsonb->>'template'=${invitation.template}
         AND NOT EXISTS(SELECT 1 FROM crm_outbox o WHERE o.campaign=c.id AND o.status='processing')
       RETURNING id

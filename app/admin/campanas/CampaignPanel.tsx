@@ -43,6 +43,9 @@ type Job = {
   failed: number;
   uncertain: number;
   skipped: number;
+  broadcast_id?: string | null;
+  submitted?: number;
+  prepared_count?: number;
 };
 type Template = { name: string; language: string; preview: string; personal: boolean };
 type Dashboard = {
@@ -50,10 +53,17 @@ type Dashboard = {
   mail: { ready: boolean; configured?: boolean; checkedAt?: string | null; from: string; reply: string; source: string };
   quota?: { today: number; month: number; daily: number; monthly: number };
   whatsapp: boolean;
+  marketing?: {ready:boolean};
   worker: boolean;
   jobs: Job[];
+  confirmations?: { total:number; accepted:number; pending:number; skipped:number; issues:number } | null;
 };
-type Preview = { digest: string; count: number; excluded: number; sample: { name: string; to: string }[] };
+type Selection = { available: number; count: number; ids: string[] };
+type Preview = Selection & { digest: string; excluded: number; sample: { name: string; to: string }[] };
+const deliveryLabels:Record<string,string> = {
+  submitted:"Incluido en el envío de Resend",pending:"Pendiente",processing:"Procesando",accepted:"Aceptado",
+  unknown:"Por verificar",failed:"Rechazado",skipped:"Omitido",
+};
 type Receipt = {
   digest: string;
   total: number;
@@ -75,7 +85,7 @@ const base: Spec = {
   language: "",
   personal: false,
   country: "",
-  source: "Zoho",
+  source: "",
   stage: "",
   tag: "",
 };
@@ -93,6 +103,8 @@ const labels = { email: "Correo", whatsapp: "WhatsApp" };
 const states: Record<string, string> = {
   draft: "Borrador",
   running: "En curso",
+  assembling: "Preparando el segmento",
+  submitting: "Verificar en Resend",
   paused: "En pausa",
   done: "Finalizada",
 };
@@ -110,7 +122,7 @@ const blank = {
 };
 export default function CampaignPanel({ channel }: { channel: Channel }) {
   const isEmail = channel === "email";
-  const empty = { ...base, channel };
+  const empty = { ...base, channel, source: isEmail ? "" : "Zoho" };
   const [phone, setPhone] = useState(false);
   const [full, setFull] = useState(false);
   const enlarged = useRef<HTMLDialogElement>(null);
@@ -142,6 +154,11 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
   const [query, setQuery] = useState(""),
     [filter, setFilter] = useState("");
   const [page, setPage] = useState(0);
+  const [testTo, setTestTo] = useState("");
+  const [testName, setTestName] = useState("");
+  const [marketingKey, setMarketingKey] = useState("");
+  const [group, setGroup] = useState<{title:string; members:Map<string,string>} | null>(null);
+  const [choices,setChoices] = useState<{ key:string; results:Selection } | null>(null);
   const [file, setFile] = useState<File | null>(null),
     [report, setReport] = useState<Receipt | null>(null);
   const [grants, setGrants] = useState({ email: false, whatsapp: false });
@@ -179,7 +196,7 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
     );
     return () => clearTimeout(timer);
   }, [load]);
-  const running = data.jobs.some((j) => j.spec.channel === channel && j.status === "running");
+  const running = data.jobs.some((j) => j.spec.channel === channel && ["running","assembling","submitting"].includes(j.status));
   useEffect(() => {
     if (tab !== "history" || !running || busy) return;
     let live = true;
@@ -205,7 +222,43 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
     setNotice("");
     setConfirmed(false);
     setPreview(null);
+    setGroup(null);
     top.current?.scrollIntoView({ block: "start" });
+  }
+  function openGroup(title:string, members:Map<string,string>) {
+    go("people");
+    setGroup({title,members});
+    setPage(0);
+    setFilter("");
+    setQuery("");
+  }
+  function openHistory(j: Job) {
+    void perform(async()=>{
+      const entries = await request<{person:string|null;status:string}[]>("campaigns?view=recipients&id="+encodeURIComponent(j.id));
+      openGroup(j.spec.title, new Map(entries.filter(r=>r.person).map(r=>[r.person!,deliveryLabels[r.status] || "Revisar"])));
+    });
+  }
+  function sendSample() {
+    if (!window.confirm("¿Enviar una sola prueba de «"+spec.subject+"» a "+testTo.trim()+"? Se usará un correo del cupo diario.")) return;
+    void perform(async()=>{
+      const result = await post<{message:string}>({action:"sampleMail",to:testTo.trim(),name:testName,confirm:true,spec:{...spec,title:spec.title.trim() || "Prueba"}});
+      setNotice(result.message);
+      top.current?.scrollIntoView({block:"start"});
+      setData(old=>({...old,quota:old.quota && {...old.quota,today:old.quota.today+1,month:old.quota.month+1}}));
+    });
+  }
+  function marketing(action:"connectMarketing"|"syncMarketing"|"unlinkMarketing") {
+    const question = action==="connectMarketing" ? "¿Guardar la clave cifrada de acceso completo y sincronizar las bajas de Resend? No se enviará ninguna campaña." :
+      action==="syncMarketing" ? "¿Aplicar al CRM las bajas de Resend? Se mantendrán las bajas anteriores." :
+      "¿Desconectar Marketing? Se conservarán las confirmaciones individuales.";
+    if(!window.confirm(question))return;
+    void perform(async()=>{
+      const result=await post<{message:string}>({action,confirm:true,token:action==="connectMarketing"?marketingKey:undefined});
+      setMarketingKey("");
+      await load();
+      setNotice(result.message);
+      top.current?.scrollIntoView({block:"start"});
+    });
   }
   async function perform(action: () => Promise<void>) {
     if (busy) return;
@@ -231,7 +284,9 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
     setEdit(true);
     setCurrent(job?.status === "draft" ? job : null);
     setSpec(
-      job ? { ...job.spec, title: job.status === "draft" ? job.spec.title : "Copia de " + job.spec.title } : empty,
+      job ? { ...job.spec,
+        excludeCampaign: isEmail && job.status !== "draft" ? job.id : job.spec.excludeCampaign,
+        title: job.status === "draft" ? job.spec.title : ("Copia de " + job.spec.title).slice(0,100) } : empty,
     );
     go("compose");
   }
@@ -250,6 +305,7 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
       setCurrent(job);
       setSpec(job.spec);
       setConfirmed(false);
+      setPreview(null);
       setPreview(review ? await post<Preview>({ action: "review", id, revision: job.revision }) : null);
       if (review)
         setTimeout(() => document.getElementById("confirmar-campana")?.scrollIntoView({ block: "center" }), 80);
@@ -347,11 +403,31 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
       (!spec.tag || p.tags.split("|").includes(spec.tag)),
   );
   const isInvitation = isEmail && spec.template === invitation.template;
-  const eligible = segment.filter((p) =>
-    active(p, spec.channel) && !(isInvitation && p.tags.split("|").includes(tag)),
+  const bulk = isEmail && spec.delivery==="broadcast";
+  const selectionKey = JSON.stringify({source:spec.source,stage:spec.stage,country:spec.country,tag:spec.tag,
+    template:spec.template,excludeCampaign:spec.excludeCampaign,limit:spec.limit});
+  const needsSelection = isEmail && (isInvitation || !!spec.excludeCampaign);
+  useEffect(()=>{
+    if (!needsSelection || loading || tab!=="compose") return;
+    let live=true;
+    const timer = setTimeout(()=>{
+      void post<Selection>({action:"selection",spec:{...base,title:"Selección",...JSON.parse(selectionKey)}})
+        .then(results=>{if(live)setChoices({key:selectionKey,results})})
+        .catch(e=>{if(live)setError(errorMessage(e))});
+    },230);
+    return ()=>{live=false;clearTimeout(timer)};
+  },[selectionKey,needsSelection,loading,tab,people]);
+  const filtered = segment.filter((p) =>
+    active(p, spec.channel) && !(isInvitation && (p.tags.split("|").includes(tag) || p.channels.split(", ").includes("GDC Celebration"))),
   );
+  const activeChoice = preview || (needsSelection && choices?.key===selectionKey ? choices.results : null);
+  const pendingSelection = needsSelection && !activeChoice;
+  const available = activeChoice?.available ?? filtered.length;
+  const chosen = activeChoice?.ids ?? filtered.slice(0,isEmail ? spec.limit : undefined).map(p=>p.id);
+  const tooMany = !!(isEmail && spec.limit && spec.limit > available);
   const list = people.filter(
     (p) =>
+      (!group || group.members.has(p.id)) &&
       (!filter || state(p, channel) === filter) &&
       [p.name, p.phone, p.email, p.country, p.channels, p.tags]
         .join(" ")
@@ -363,13 +439,15 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
 
   const connected = isEmail ? data.mail.ready : data.whatsapp;
   const saved = !mail.token && mail.from === data.mail.from && mail.reply === data.mail.reply;
-  const count = preview?.count ?? eligible.length;
+  const count = chosen.length;
   const daily = data.quota?.daily || 100;
   const remaining = data.quota
     ? Math.max(0, Math.min(daily - data.quota.today, data.quota.monthly - data.quota.month))
     : null;
-  const days = Math.ceil(count / daily);
-  const resumeNote = isInvitation
+  const days = count ? 1+Math.ceil(Math.max(0,count-(remaining??daily))/daily) : 0;
+  const resumeNote = bulk
+    ? "Se enviará una campaña de Resend Marketing. Solo se sincronizarán las direcciones seleccionadas. Las bajas se respetan y el nombre se toma de Resend si está disponible."
+    : isInvitation
     ? "Solo se envían invitaciones hasta el inicio del evento. Al comenzar se omiten las pendientes. El cupo se comparte con las confirmaciones."
     : days > 1
     ? "La campaña se enviará en varias tandas automáticas, con un máximo de " + fmt(daily) + " correos por día."
@@ -378,9 +456,9 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
     ["source", "Origen", distinct(["Zoho", ...people.flatMap((p) => p.channels.split(", "))])],
     ["country", "País", distinct(people.map((p) => p.country))],
     ["stage", "Etapa del CRM", distinct(people.map((p) => p.stage))],
-    ["tag", "Entrenamiento", distinct(people.flatMap((p) => p.tags.split("|")))],
+    ["tag", "Etiqueta del CRM", distinct(people.flatMap((p) => p.tags.split("|")))],
   ] as const;
-  const sample = "Andrea";
+  const sample = testName.trim() || "Andrea";
   const html = isEmail ? renderLetter(spec, sample).html : "";
   function download() {
     const a = document.createElement("a");
@@ -447,7 +525,7 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
           <h1>{isEmail ? "Mailing" : "Campañas de WhatsApp"}</h1>
           <p>
             {isEmail
-              ? "Diseña tus correos, revisa el público y gestiona los envíos."
+              ? "Elige contactos del CRM, envía una prueba y confirma la campaña desde aquí."
               : "Prepara mensajes con plantillas aprobadas en WhatsApp Business."}
           </p>
         </div>
@@ -459,8 +537,9 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
             disabled={busy}
             onClick={() =>
               void perform(async () => {
-                await load();
+                setChoices(null);
                 setPreview(null);
+                await load();
                 setNotice("Datos actualizados.");
               })
             }
@@ -491,6 +570,13 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
               </button>
             ))}
           </div>
+          {isEmail && data.confirmations && <div className={c.followUp}>
+            <div><b>GDC Celebration · Confirmaciones de inscripción</b>
+              <span>{fmt(data.confirmations.total)} inscripciones · {fmt(data.confirmations.accepted)} correos aceptados · {fmt(data.confirmations.pending)} pendientes · {fmt(data.confirmations.skipped)} omitidos
+                {!!data.confirmations.issues && " · "+fmt(data.confirmations.issues)+" por revisar"}</span>
+            </div>
+            <a href="/admin/crm/inscritos" className={c.link}>Ver inscritos <ArrowUpRight /></a>
+          </div>}
           <nav className={c.tabs} aria-label={isEmail ? "Mailing" : "Campañas de WhatsApp"}>
             {tabs.map(([id, name, Icon]) => (
               <button key={id} disabled={busy} aria-pressed={tab === id} onClick={() => go(id)}>
@@ -526,11 +612,12 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
           <ol>
             <li><b>Conecta Resend una sola vez.</b> Guarda el remitente y la clave de solo envío. Prueba la conexión con el simulador. Si ya figura «Conectado», puedes seguir.</li>
             <li><b>Prepara el correo.</b> Elige GDC Celebration, el reto de memoria o una carta nueva. Abre «Editar contenido y botón». Usa <code>{"{{nombre}}"}</code> para el saludo. Comprueba Móvil y Escritorio. Guarda el borrador.</li>
-            <li><b>Define el público.</b> Selecciona origen, país, etapa o entrenamiento. En Destinatarios puedes revisar los permisos. Los correos sin autorización, con baja o duplicados quedan fuera.</li>
+            <li>Envía una prueba a tu correo para comprobar el diseño y los botones. Esta prueba solo llega a la dirección que escribas.</li>
+            <li>Usa los filtros del CRM. Puedes elegir una cantidad exacta, excluir un envío anterior y revisar el listado completo. Para otra tanda de la misma campaña, usa «Duplicar» en el historial. El panel excluye el envío original.</li>
             <li><b>Revisa y confirma.</b> «Revisar campaña» guarda el borrador y te permite comprobar los primeros destinatarios. Para iniciar el envío, marca la casilla, pulsa Enviar y confirma el total.</li>
-            <li><b>Sigue el progreso.</b> Abre Borradores e historial. Puedes pausar y reanudar. Si se agota el cupo, la cola continúa automáticamente al renovarse. Puedes cerrar el navegador.</li>
+            <li>Consulta «Borradores e historial». Puedes pausar la cola o la preparación de un grupo. Una vez aceptado el envío masivo, revisa las entregas en el informe de Resend.</li>
           </ol>
-          <p>Se usa la versión guardada en este panel. Los cambios hechos en la plantilla separada de Resend no se sincronizan. Las bajas se aplican a todas las campañas de correo del Gimnasio.</p>
+          <p>GDC prepara los envíos con las fichas del CRM. Resend entrega los correos. Las altas de Celebration reciben su confirmación por separado. Solo entran en las promociones si autorizaron novedades.</p>
         </details>
       )}
       {error && (
@@ -726,7 +813,22 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                     )}
                   </>
                 )}
-                <h3>{isEmail ? "Destinatarios" : "1. Elige el público"}</h3>
+                {isEmail && <div className={c.sample}>
+                  <h3><Mail /> Prueba individual</h3>
+                  <label>Enviar una copia a
+                    <input type="email" maxLength={254} autoComplete="off" placeholder="tu@correo.com" value={testTo}
+                      onChange={e=>setTestTo(e.target.value)} />
+                  </label>
+                  <label>Nombre de ejemplo
+                    <input maxLength={70} value={testName} placeholder="Andrea" onChange={e=>setTestName(e.target.value)} />
+                  </label>
+                  <button type="button" onClick={sendSample}
+                    disabled={!connected||!remaining||!spec.subject.trim()||!spec.content.trim()||!/^[^\s,;@]+@[^\s,;@]+\.[^\s,;@]+$/.test(testTo.trim())}>
+                    <Send/> Enviar prueba
+                  </button>
+                  <small>Solo llega a esa dirección. Usa un correo del cupo diario y no modifica la lista.</small>
+                </div>}
+                <h3>{isEmail ? "Destinatarios del CRM" : "1. Elige el público"}</h3>
                 <div className={c.two}>
                   {fields.map(([key, title, options]) => (
                     <label key={key}>
@@ -740,11 +842,42 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                     </label>
                   ))}
                 </div>
-                <p>
-                  De {fmt(segment.length)} fichas, {fmt(eligible.length)} pueden recibir este mensaje.
-                  Se excluyen datos incompletos, destinos compartidos, bajas y fichas sin permiso.
-                  {isInvitation && " También se excluyen las personas ya inscritas en GDC Celebration."}
+                {isEmail && <>
+                  <label>Excluir contactos de un envío anterior
+                    <select value={spec.excludeCampaign || ""} onChange={e=>change({excludeCampaign:e.target.value || undefined})}>
+                      <option value="">Sin exclusiones adicionales</option>
+                      {jobs.filter(j=>j.status!=="draft"&&j.total>0).map(j=><option key={j.id} value={j.id}>{j.spec.title} · {fmt(j.total)}</option>)}
+                    </select>
+                  </label>
+                  <label>Cantidad exacta de correos
+                    <input type="number" min="1" max="100000" step="1" inputMode="numeric" value={spec.limit??""}
+                      placeholder="Todos los habilitados" onChange={e=>change({limit:e.target.value===""?undefined:Math.max(1,Math.min(100000,Math.floor(Number(e.target.value))))})}/>
+                  </label>
+                  <div className={c.mode}>
+                    {[100,300,700].map(n=><button type="button" key={n} aria-pressed={spec.limit===n} onClick={()=>change({limit:n})}>{n}</button>)}
+                    <button type="button" aria-pressed={!spec.limit} onClick={()=>change({limit:undefined})}>Todos</button>
+                  </div>
+                  <label>Modalidad de envío
+                    <select value={spec.delivery||"queue"} onChange={e=>change({delivery:e.target.value as Spec["delivery"]})}>
+                      <option value="queue">Tandas diarias · Correo individual</option>
+                      <option value="broadcast">Campaña masiva · Resend Marketing</option>
+                    </select>
+                  </label>
+                  {bulk && !data.marketing?.ready && <div className={c.quota}>
+                    <span>La selección masiva necesita habilitar Marketing. Las tandas diarias ya usan tu conexión de correo.</span>
+                    <button onClick={()=>go("settings")}>Ver conexión de Marketing</button>
+                  </div>}
+                  {bulk && !pendingSelection && count>1000 && <p role="alert" className={c.warning}>Reduce la selección. Marketing Free permite hasta 1.000 contactos almacenados en toda la cuenta.</p>}
+                </>}
+                <p>{pendingSelection?"Consultando exclusiones…":fmt(available)+" de "+fmt(segment.length)+" fichas disponibles."} Se excluyen bajas, destinos compartidos, datos incompletos y fichas sin permiso.
+                  {isInvitation && " También se excluyen los inscritos y quienes ya recibieron esta invitación o están en su cola."}
                 </p>
+                {isEmail && !pendingSelection && <>
+                  {tooMany && <p className={c.warning} role="alert">Hay {fmt(available)} disponibles. Reduce la cantidad o cambia los filtros.</p>}
+                  <button type="button" disabled={!count} onClick={()=>openGroup("Selección para la campaña",new Map(chosen.map(id=>[id,"Seleccionado"])))}>
+                    <UsersRound /> Ver {fmt(count)} contactos seleccionados
+                  </button>
+                </>}
                 {!isEmail && <h3>2. Prepara el mensaje</h3>}
                 {!isEmail && (
                   <>
@@ -802,7 +935,7 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                   <button
                     className={s.primary}
                     disabled={
-                      !spec.title.trim() ||
+                      !spec.title.trim() || tooMany || pendingSelection ||
                       !spec.content.trim() ||
                       (isEmail
                         ? !spec.subject.trim() || (spec.template === challenge.template && !spec.challenge?.trim())
@@ -822,16 +955,19 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                   </span>
                 </div>
                 <div className={c.count}>
-                  <strong>{fmt(count)}</strong> destinatarios por {labels[spec.channel]}
+                  <strong>{pendingSelection?"…":fmt(count)}</strong> destinatarios por {labels[spec.channel]}
                 </div>
                 {isEmail ? (
                   <>
-                    <div className={c.quota}>
+                    {bulk?<div className={c.quota}>
+                      <b>Resend Marketing · Hasta 1.000 contactos almacenados</b>
+                      <span>La capacidad incluye los contactos anteriores. El panel comprueba las bajas y el cupo antes de preparar el envío. Las confirmaciones conservan su cupo diario.</span>
+                    </div>:<div className={c.quota}>
                       <b>Resend Free · {remaining === null ? fmt(daily) + " al día" : "Hasta " + fmt(remaining) + " de " + fmt(daily) + " disponibles hoy"}</b>
                       {isInvitation ? (
                         <span>Las confirmaciones también usan este cupo. Las invitaciones se detienen el 30 de diciembre a las 12:00 de Colombia. Si el cupo se agota, parte del público puede quedar fuera. <a href="https://resend.com/settings/usage" target="_blank" rel="noreferrer">Ver consumo en Resend</a></span>
                       ) : count > 0 && <span>Al menos {days} {days === 1 ? "día" : "días"} con el cupo completo</span>}
-                    </div>
+                    </div>}
                     {emailPreview(false)}
                     {full && (
                       <dialog
@@ -875,7 +1011,7 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                     </label>
                     <button
                       className={s.primary}
-                      disabled={!data.worker || !connected || !confirmed || !preview.count}
+                      disabled={!data.worker || !connected || !confirmed || !preview.count || tooMany || (bulk&&(!data.marketing?.ready||count>1000))}
                       onClick={launch}
                     >
                       <Send /> Enviar a {fmt(preview.count)} personas
@@ -923,7 +1059,11 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                       {[j.spec.source, j.spec.country, j.spec.tag, j.spec.stage].filter(Boolean).join(" · ") ||
                         "Todos los contactos"}
                     </p>
-                    {j.status !== "draft" && (
+                    {j.status==="assembling" && <p>{fmt(j.prepared_count||0)} de {fmt(j.total)} contactos preparados en Resend</p>}
+                    {j.broadcast_id ? <div className={c.external}>
+                      <strong>{j.status==="done"?fmt(j.submitted||0)+" incluidos · "+fmt(j.skipped)+" omitidos":"Resultado por confirmar"} · Resend Broadcasts</strong>
+                      <a href={"https://resend.com/broadcasts/"+j.broadcast_id} target="_blank" rel="noreferrer">Ver entregas y rebotes <ArrowUpRight /></a>
+                    </div> : j.status !== "draft" && (
                       <>
                         <progress value={j.total - j.pending - j.uncertain} max={j.total || 1} />
                         <p>
@@ -945,8 +1085,9 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                     </details>
                   </div>
                   <div className={s.actions}>
+                    {isEmail && j.total>0 && <button onClick={()=>openHistory(j)}><UsersRound/> Ver destinatarios</button>}
                     <button onClick={() => compose(j)}>{j.status === "draft" ? "Editar" : "Duplicar"}</button>
-                    {["running", "paused"].includes(j.status) && (
+                    {["running", "paused","assembling"].includes(j.status) && (
                       <button
                         onClick={() =>
                           void perform(async () => {
@@ -968,7 +1109,7 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                           })
                         }
                       >
-                        {j.status === "running" ? "Pausar" : "Reanudar"}
+                        {j.status === "paused" ? "Reanudar" : "Pausar"}
                       </button>
                     )}
                   </div>
@@ -979,11 +1120,16 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
           {tab === "people" && (
             <section className={c.card}>
               <div className={s.bar}>
-                <h2>Destinatarios y permisos</h2>
+                <h2>{group ? group.title : "Destinatarios y permisos"}</h2>
                 <a className={c.link} href="/admin/crm">
                   Editar fichas <ArrowUpRight />
                 </a>
               </div>
+              {group && <div className={c.followUp}>
+                <span>{fmt(list.length)} fichas del CRM · Datos y permisos actuales</span>
+                <button onClick={()=>go("compose")}><ArrowLeft/> Volver al correo</button>
+                <button onClick={()=>go("people")}>Todos los contactos</button>
+              </div>}
               <p>
                 Los permisos son individuales. Si cambias el dato en el CRM, confirma otra vez el permiso. Una baja
                 bloquea ese destino en todas las listas del canal.
@@ -1041,6 +1187,7 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                         <td>
                           <strong>{p.name || "Sin nombre"}</strong>
                           <small>{p.country}</small>
+                          {group && <small>{group.members.get(p.id)}</small>}
                         </td>
                         <td>{p[channel] || (channel === "whatsapp" ? p.phone : "") || "—"}</td>
                         <td>
@@ -1261,6 +1408,27 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                       prioridad y se cifra en el servidor.
                     </p>
                   </details>
+                  <div className={c.sample}>
+                    <h3>Marketing · Campañas masivas</h3>
+                    <p>Esta conexión separada permite preparar un segmento de Resend con la selección del CRM. El plan gratuito admite 1.000 contactos en total. GDC no contrata ampliaciones ni elimina contactos para hacer espacio.</p>
+                    {data.marketing?.ready ? <>
+                      <strong>Marketing conectado</strong>
+                      <div className={s.actions}>
+                        <button onClick={()=>marketing("syncMarketing")}>Sincronizar bajas</button>
+                        <button onClick={()=>marketing("unlinkMarketing")}>Desconectar Marketing</button>
+                      </div>
+                    </> : <>
+                      <ol>
+                        <li>Conecta y prueba primero el remitente individual.</li>
+                        <li>Si administras la cuenta y autorizas este acceso, crea una clave separada en <a href="https://resend.com/api-keys" target="_blank" rel="noreferrer">Resend</a> con permiso Full access. Este permiso da acceso a toda la cuenta, incluidos dominios, claves y contactos.</li>
+                        <li>Guárdala aquí. Se cifra en el servidor. Revisa el público en «Diseño del correo» y elige la modalidad masiva. Solo se envía después de confirmar.</li>
+                      </ol>
+                      <label>Clave para Resend Marketing
+                        <input type="password" autoComplete="new-password" value={marketingKey} onChange={e=>setMarketingKey(e.target.value)} />
+                      </label>
+                      <button disabled={!connected || !marketingKey.trim()} onClick={()=>marketing("connectMarketing")}>Conectar Marketing</button>
+                    </>}
+                  </div>
                 </section>
               ) : (
                 <section className={c.card}>

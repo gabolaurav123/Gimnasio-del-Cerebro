@@ -96,6 +96,11 @@ export async function init(sql: DB) {
       UNIQUE(campaign,target))`;
           await tx`CREATE INDEX IF NOT EXISTS crm_outbox_queue ON crm_outbox(campaign,status)`;
           await tx`ALTER TABLE crm_campaigns ADD COLUMN IF NOT EXISTS resume_after timestamptz`;
+          await tx`ALTER TABLE crm_campaigns ADD COLUMN IF NOT EXISTS broadcast_id text`;
+          await tx`ALTER TABLE crm_campaigns ADD COLUMN IF NOT EXISTS prepared_count int NOT NULL DEFAULT 0`;
+          await tx`ALTER TABLE crm_campaigns ADD COLUMN IF NOT EXISTS lease_until timestamptz`;
+          await tx`CREATE UNIQUE INDEX IF NOT EXISTS crm_broadcast_once ON crm_campaigns(broadcast_id) WHERE broadcast_id IS NOT NULL`;
+          await tx`CREATE INDEX IF NOT EXISTS crm_outbox_delivery ON crm_outbox(target,campaign) WHERE status NOT IN ('skipped','failed')`;
           await tx`INSERT INTO crm_campaigns (id,spec,status)
             VALUES (${invitationId},${JSON.stringify(invitationDraft)},'draft')
             ON CONFLICT (id) DO NOTHING`;

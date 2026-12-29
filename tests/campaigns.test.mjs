@@ -141,10 +141,11 @@ test("Una revisión fija mensaje, canal y destinatarios, y excluye bajas", async
   const list = [p, { ...p, id: "p2", mailState: "Baja" }, { ...p, id: "p3", channels: "Web" }];
   const first = jobs.review(list, spec);
   const invited = { ...p, tags: "Neurofitness Active" };
-  const enrolled = { ...p, id: "p4", tags: "CRM|" + event.tag };
+  const enrolled = { ...p, id: "p4", email:"enrolled@example.org", tags: "CRM|" + event.tag };
   const pool = [invited, enrolled, { ...invited, id: "p5", mailState: "Baja" }];
   assert.deepEqual(jobs.review(pool, celebration.invitationDraft).recipients, [invited]);
   assert.equal(jobs.review(pool, spec).count, 2);
+  assert.equal(jobs.review([...pool,{...invited,id:"different-id"}],spec).count,2);
   assert.equal(jobs.invitationExpired(celebration.invitationDraft, event.start - 1), false);
   assert.equal(jobs.invitationExpired(celebration.invitationDraft, event.start), true);
   assert.equal(jobs.invitationExpired(spec, event.start), false);
@@ -153,6 +154,136 @@ test("Una revisión fija mensaje, canal y destinatarios, y excluye bajas", async
   assert.equal(jobs.review(list, { ...spec, channel: "whatsapp" }).count, 0);
   p.revision++;
   assert.notEqual(jobs.review(list, spec).digest, first.digest);
+});
+
+test("La prueba envía una sola copia, nunca suscribe y no lleva un token de baja de otra persona", async () => {
+  const calls=[];
+  const mail=await isolated("email",{
+    "../inbox/intake.mjs":intake,"../inbox/meta":{},"./contacts":contacts,"./letter":letter,
+    "./quota":{...quota,claim:async()=>"2026-12-29"},
+  },{
+    process:{env:{MAILING_FROM:"news@example.org",MAILING_API_KEY:"re_dummy_only_for_testing"}},AbortSignal,
+    fetch:async(_url,options)=>{calls.push(JSON.parse(options.body));return Response.json({id:"sample"})},
+  });
+  let blocked=false;
+  const sql=async ([q])=> q.includes("resend-check") || (q.includes("crm_suppressions")&&blocked) ? [{updated:"verified"}] : [];
+  sql.begin=fn=>fn(sql);
+  await assert.rejects(mail.previewMail(sql,"a@qa.org,b@qa.org",celebration.invitationDraft,"A"),/única/);
+  await mail.previewMail(sql,"review@qa.org",celebration.invitationDraft,"A");
+  blocked=true;
+  await assert.rejects(mail.previewMail(sql,"review@qa.org",celebration.invitationDraft,"A"),/baja/);
+  assert.equal(calls.length,1);
+  assert.deepEqual(calls[0].to,["review@qa.org"]);
+  assert.match(calls[0].subject,/^\[PRUEBA\]/);
+  assert.match(calls[0].html,/gimnasiodelcerebro.com\/celebration2027/);
+  assert.doesNotMatch(calls[0].html,/baja\?t=/);
+});
+
+test("Mailing usa el CRM real, registra 700 sin reenviar y protege la siguiente tanda frente a bajas", {
+  skip:!process.env.CELEBRATION_QA_DATABASE,
+},async()=>{
+  const url=process.env.CELEBRATION_QA_DATABASE;
+  assert.equal(new URL(url).hostname,"127.0.0.1");
+  const postgres=(await import("postgres")).default, crypto=await import("node:crypto");
+  const schema="mail_lists_"+crypto.randomBytes(6).toString("hex");
+  const sql=postgres(url,{max:2,onnotice:()=>{},connection:{search_path:schema}});
+  const jobs=await isolated("jobs",{
+    "./celebration.mjs":celebration,"../celebration/event":{...event,start:Date.now()+3600000},
+    "../inbox/intake.mjs":intake,"../inbox/meta":{},"./contacts":contacts,"./email":{requireMail:async()=>({from:"sender@example.org",reply:""})},
+    "./quota":quota,"node:crypto":crypto,zod:await import("zod"),
+  },{process:{env:{CAMPAIGN_WORKER_TOKEN:"test"}}});
+  try {
+    await sql`CREATE SCHEMA ${sql(schema)}`;
+    await contacts.init(sql);
+    await sql`INSERT INTO crm_directory(id,name,email,phone,country,notes,channels)
+      SELECT lpad(i::text,4,'0'),'Test','p'||i||'@example.org','','AR','','Zoho' FROM generate_series(1,712) i`;
+    const people=(await contacts.audience(sql)).map(p=>({person:p.id,channel:"email",target:contacts.fingerprint("email",p.email),evidence:"test"}));
+    await sql`INSERT INTO crm_consents ${sql(people)}`;
+    const spec={...celebration.invitationDraft,limit:700};
+    assert.equal((await jobs.selection(sql,{spec})).count,700);
+    const payload={id:celebration.invitationId,revision:1,confirm:true,broadcastId:crypto.randomUUID(),sentAt:new Date().toISOString(),members:people.slice(0,700)};
+    await assert.rejects(jobs.recordBroadcast(sql,{...payload,members:[people[1],people[1]]}),/duplicados/);
+    assert.equal((await jobs.recordBroadcast(sql,payload)).registered,700);
+    await assert.rejects(jobs.recordBroadcast(sql,payload),/registró/);
+    assert.equal((await jobs.recipientLog(sql,payload.id)).length,700);
+    const [archived]=await jobs.campaigns(sql);
+    assert.equal(archived.total,700);
+    assert.equal(archived.pending,0);
+    assert.equal(archived.accepted,0);
+    assert.equal(await jobs.tick(sql),false);
+    await sql`INSERT INTO crm_tags(person,tag) VALUES('0701',${event.tag})`;
+    assert.equal((await jobs.selection(sql,{spec})).available,11);
+    assert.equal((await jobs.selection(sql,{spec:{...spec,template:"",excludeCampaign:payload.id}})).available,12);
+    const {id}=await jobs.save(sql,{spec:{...spec,limit:4}});
+    const view=await jobs.manage(sql,{action:"review",id,revision:1});
+    assert.equal(view.count,4);
+    assert.equal(view.ids[0],"0702");
+    const launch={...view,action:"launch",confirm:true,id,revision:1};
+    await contacts.block(sql,"email","p702@example.org","test");
+    await assert.rejects(jobs.manage(sql,launch),/cambió/);
+    const again=await jobs.manage(sql,{action:"review",id,revision:1});
+    assert.equal(again.ids[0],"0703");
+    await jobs.manage(sql,{...launch,...again});
+    await assert.rejects(jobs.manage(sql,{...launch,...again}),/cambió/);
+    const [pending]=await sql`SELECT count(*)::int AS n FROM crm_outbox WHERE status='pending'`;
+    assert.equal(pending.n,4);
+    assert.equal((await jobs.selection(sql,{spec})).available,6);
+
+    const segmentId=crypto.randomUUID(), broadcastId=crypto.randomUUID(), members=[], segments=[];
+    let calls=0, draft;
+    const marketing=await isolated("marketing",{
+      "../inbox/intake.mjs":intake,"../inbox/meta":{openMail:()=>({token:"sim"})},"./contacts":contacts,"./jobs":jobs,
+      "./email":{requireMail:async()=>({from:"sender@example.org",reply:""})},"./letter":letter,
+      "./celebration.mjs":celebration,"../celebration/event":event,zod:await import("zod"),
+    },{
+      setTimeout:fn=>fn(),AbortSignal,
+      fetch:async (url,opts)=>{
+        const path=new URL(url).pathname,body=opts.body && JSON.parse(opts.body);
+        if(opts.method==="GET") {
+          assert.ok(["/segments","/contacts","/segments/"+segmentId+"/contacts"].includes(path));
+          return Response.json({has_more:false,data:path==="/segments"?segments:members});
+        }
+        assert.equal(opts.method,"POST");
+        if(path==="/segments"){
+          segments.push({id:segmentId,...body});
+          return Response.json({id:segmentId});
+        }
+        if(path==="/contacts"){
+          assert.deepEqual(body.segments,[{id:segmentId}]);
+          assert.ok(!("unsubscribed" in body));
+          const m={email:body.email,id:crypto.randomUUID(),unsubscribed:false};
+          members.push(m);
+          return Response.json({id:m.id});
+        }
+        if(path==="/broadcasts"){draft=body;return Response.json({id:broadcastId});}
+        assert.equal(path,"/broadcasts/"+broadcastId+"/send");
+        calls++;
+        throw Error("Simulate timeout after submit");
+      },
+    });
+    assert.throws(()=>marketing.planSegment(["p701@example.org"],Array(1000).fill({email:"existing@example.org"}),[]),/1.000/);
+    assert.throws(()=>marketing.planSegment(["p702@example.org"],[{email:"p702@example.org",unsubscribed:true}],[]),/baja/);
+    await sql`INSERT INTO crm_mail_config(key,vault) VALUES('marketing','sim')`;
+    const extra=await jobs.save(sql,{spec:{...spec,delivery:"broadcast",limit:2}});
+    const options={id:extra.id,revision:1};
+    const review=await jobs.manage(sql,{...options,action:"review"});
+    await jobs.manage(sql,{...options,...review,action:"launch",confirm:true});
+    assert.equal(await marketing.tickMarketing(sql),true);
+    assert.deepEqual(members.map(m=>m.email),["p707@example.org","p708@example.org"]);
+    assert.equal(calls,0);
+    assert.equal(await marketing.tickMarketing(sql),true);
+    assert.equal(draft.send,false);
+    assert.equal(draft.segment_id,segmentId);
+    assert.match(draft.html,/RESEND_UNSUBSCRIBE_URL/);
+    assert.equal(await marketing.tickMarketing(sql),false);
+    assert.equal(calls,1);
+    const [uncertain]=await sql`SELECT status,broadcast_id FROM crm_campaigns WHERE id=${extra.id}`;
+    assert.equal(uncertain.status,"submitting");
+    assert.equal(uncertain.broadcast_id,broadcastId);
+  }finally{
+    await sql`DROP SCHEMA IF EXISTS ${sql(schema)} CASCADE`;
+    await sql.end();
+  }
 });
 
 test("Celebration guarda una sola invitación editable y no encola mensajes al iniciar", {

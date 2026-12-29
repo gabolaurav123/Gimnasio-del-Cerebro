@@ -4,7 +4,8 @@ import { marketingTemplates } from "../../../../lib/inbox/meta";
 import { init, audience, permission, importZoho } from "../../../../lib/campaigns/contacts";
 import { budget } from "../../../../lib/campaigns/quota";
 import { saveMail, mailStatus, verifyMail } from "../../../../lib/campaigns/email";
-import { campaigns, manage, save } from "../../../../lib/campaigns/jobs";
+import { campaigns, manage, save, selection, recipientLog, recordBroadcast, confirmationCounts } from "../../../../lib/campaigns/jobs";
+import { marketingState, configureMarketing } from "../../../../lib/campaigns/marketing";
 export async function GET(request: Request) {
   try {
     const { sql } = await access(request, true);
@@ -12,14 +13,17 @@ export async function GET(request: Request) {
     const view = new URL(request.url).searchParams.get("view");
     if (view === "templates") return json(await marketingTemplates(sql));
     if (view === "history") return json(await campaigns(sql));
+    if (view === "recipients") return json(await recipientLog(sql, new URL(request.url).searchParams.get("id") || ""));
     const [wa] = await sql`SELECT verified,subscribed,failure FROM crm_meta WHERE channel='whatsapp'`;
     return json({
       people: await audience(sql),
       mail: await mailStatus(sql),
+      marketing: await marketingState(sql),
       quota: await budget(sql),
       whatsapp: !!(wa?.verified && wa?.subscribed && !wa?.failure),
       worker: !!process.env.CAMPAIGN_WORKER_TOKEN,
       jobs: await campaigns(sql),
+      confirmations: await confirmationCounts(sql),
     });
   } catch (e) {
     return failure(e);
@@ -40,6 +44,15 @@ export async function POST(request: Request) {
     }
     if (!data || typeof data !== "object") throw new DirectoryError("Datos incompletos.");
     switch (data.action) {
+      case "connectMarketing":
+      case "syncMarketing":
+      case "unlinkMarketing":
+        return json(await configureMarketing(sql,data));
+      case "recordBroadcast":
+        return json(await recordBroadcast(sql, data));
+      case "selection":
+      case "sampleMail":
+        return json(await selection(sql, data));
       case "import":
       case "preview":
         return json(await importZoho(sql, data));

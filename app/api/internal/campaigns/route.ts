@@ -4,6 +4,7 @@ import { timingSafeEqual } from "node:crypto";
 import { database } from "../../../../lib/inbox/site";
 import { init } from "../../../../lib/campaigns/contacts";
 import { tick } from "../../../../lib/campaigns/jobs";
+import { tickMarketing } from "../../../../lib/campaigns/marketing";
 import { failure, json } from "../../../../lib/inbox/http";
 let busy = false;
 export async function POST(request: Request) {
@@ -19,7 +20,9 @@ export async function POST(request: Request) {
     await init(sql);
     const recovery = await tickRecovery(sql).catch(() => false);
     const active = await tickCelebration(sql).catch(() => false);
-    return json({ active: (await tick(sql)) || recovery || active });
+    const queued = await tick(sql);
+    const preparing = await tickMarketing(sql);
+    return json({ active: queued || preparing || recovery || active });
   } catch (e) {
     return failure(e);
   } finally {

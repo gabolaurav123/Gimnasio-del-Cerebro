@@ -271,7 +271,7 @@ export default function Registrations() {
 
   return (
     <>
-      <CrmNav active="inscritos" total={data?.rows.length} />
+      <CrmNav active="inscritos" total={data?.rows.length} mailing={data?.admin} />
       <section className={s.view} aria-label="Inscripciones de GDC Celebration">
         <div className={s.heading}>
           <div>

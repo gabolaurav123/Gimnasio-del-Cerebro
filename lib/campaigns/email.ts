@@ -148,6 +148,38 @@ export async function deliver(c: Settings, body: unknown, id: string) {
   return clean(res.id);
 }
 
+// A test is one administrator-requested preview, never an audience or a subscription.
+export async function previewMail(
+  sql: DB, address: string, design: Design & {subject: string; content: string}, name: string,
+) {
+  const to = address.trim().toLowerCase();
+  if (to.length > 254 || !email.test(to) || /[\r\n,;]/.test(address))
+    throw new DirectoryError("Escribe una única dirección de correo válida.");
+  const c = await requireMail(sql);
+  const rendered = renderLetter(design, clean(name, 70) || "Andrea");
+  const slot = await sql.begin(async tx => {
+    if ((await tx`SELECT 1 FROM crm_suppressions WHERE target=${hash("email/" + to)}`).length)
+      throw new DirectoryError("Ese correo está dado de baja. Elige otro destino de prueba.");
+    return claim(tx, true);
+  });
+  if (slot instanceof MailWait)
+    throw new DirectoryError(slot.reason === "rate" ? "Espera un minuto entre pruebas." : slot.message, 429);
+  try {
+    await deliver(c, {
+      ...rendered, subject: "[PRUEBA] " + rendered.subject,
+      from: "Gimnasio del Cerebro <" + c.from + ">", to: [to], reply_to: c.reply || undefined,
+    }, "preview-" + hash(JSON.stringify([to, proof(c), rendered, Math.floor(Date.now()/60000)])));
+    return { message: "Resend aceptó la prueba para " + to + ". La campaña y tu lista siguen intactas." };
+  } catch (e) {
+    if (e instanceof MailWait || e instanceof DirectoryError) {
+      await release(sql, slot);
+      if (e instanceof MailWait) throw new DirectoryError(e.message, 429);
+      throw e;
+    }
+    throw new DirectoryError("Respuesta incierta. Comprueba el historial de Resend antes de repetir la prueba.", 502);
+  }
+}
+
 // The simulator address and message cannot be supplied by the caller.
 // Never send a draft, a contact or a real unsubscribe token during verification.
 export async function verifyMail(sql: DB) {

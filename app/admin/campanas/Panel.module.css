@@ -593,3 +593,22 @@
   padding: 10px 12px;
   font-variant-numeric: tabular-nums;
 }
+.sample, .followUp, .external {
+  padding: 15px 17px;
+  gap: 10px;
+  border: 1px solid #cce2f9;
+  background: #f4f9ff;
+  border-radius: 14px;
+  display: grid;
+  min-width: 0;
+}
+.root .sample small, .followUp span { color: var(--muted); font-size: 13px; line-height: 1.55; }
+.root .sample button { background: white; color: #0e5299; border-color: #adcee9; }
+.followUp, .external {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+  margin: 0 0 14px; font-size: 14px;
+}
+.followUp > div { display: grid; gap: 3px; }
+.external { margin: 4px 0; background: #eefaf7; border-color: #c6e8e1; }
+.external a { display: inline-flex; align-items: center; gap: 4px; }
+.root .warning { color: #923e12; background: #fff5e4; border-radius: 10px; padding: 12px; }
