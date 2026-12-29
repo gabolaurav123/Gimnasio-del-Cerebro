@@ -56,6 +56,18 @@ export function address(p: Pick<Person, "email" | "phone" | "country">, channel:
   const email = p.email.trim().toLowerCase();
   return /^[^\s<>,;:"\\()[\]@]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(email) ? email : "";
 }
+
+// Preserve the original field so a human can correct it. Never guess a different recipient.
+export function needsEmailReview(value:string) {
+  const email=value.trim().toLowerCase();
+  const [local,domain]=email.split("@");
+  return !local || !domain || email.length>254 || local.length>64 ||
+    !/^[a-z0-9_+.-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email) ||
+    email.includes("..") || local.startsWith(".") || local.endsWith(".") ||
+    domain.split(".").some(part=>part.length>63 || part.startsWith("-") || part.endsWith("-")) ||
+    /(?:^|\.)(?:invalid|test|localhost|example|example\.(?:com|org|net)|resend\.dev|comi|comn|con|comm|cim|c0m|ocm|cpm|vom)$/.test(domain) ||
+    /^(?:abuse|spam|test|no-?reply|postmaster|mailer-daemon|unsubscribe|webmaster|root)$/.test(local);
+}
 // Compare alternate international representations without changing the dialled number.
 export const phoneIdentity = (s: string) =>
   s.replace(/^\+549(?=\d{10}$)/, "+54").replace(/^\+521(?=\d{10}$)/, "+52");
@@ -171,6 +183,7 @@ export async function audience(sql: DB | Tx) {
         key = fingerprint(c, to);
       if (!to) return c === "whatsapp" && p.phone ? "Revisar número" : "Sin dato";
       if (blocks.has(key)) return blocks.get(key)==="Rebote permanente" ? "Rebote permanente" : "Baja";
+      if (c==="email" && needsEmailReview(to)) return "Revisar correo";
       if (
         (counts.get(c === "whatsapp" ? phoneIdentity(to) : to) || 0) > 1 &&
         !(

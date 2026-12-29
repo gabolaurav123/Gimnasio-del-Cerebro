@@ -270,6 +270,17 @@ export async function manage(sql: DB, data: Record<string, unknown>) {
     if(!paused.length) throw new DirectoryError("La campaña cambió. Revisa el historial.",409);
     return { ok: true };
   }
+  if(data.action==="stopPending" && spec.channel==="email" && data.confirm===true) {
+    return sql.begin(async tx=>{
+      const [closed]=await tx`UPDATE crm_campaigns SET status='done',revision=revision+1,updated=now(),resume_after=NULL,
+        note='Se cancelaron los correos pendientes desde Mailing.'
+        WHERE id=${id} AND status='paused' AND revision=${job.revision} AND broadcast_id IS NULL
+        AND NOT EXISTS(SELECT 1 FROM crm_outbox WHERE campaign=${id} AND status='processing') RETURNING id`;
+      if(!closed) throw new DirectoryError("Espera a que la campaña esté pausada y sin correos en proceso.",409);
+      await tx`UPDATE crm_outbox SET status='skipped',updated=now() WHERE campaign=${id} AND status='pending'`;
+      return {ok:true};
+    });
+  }
   if (data.action === "resume" && job.status === "paused" && data.confirm === true) {
     const sender = await checkProvider(sql, spec);
     if (sender !== job.sender) throw new DirectoryError("El remitente cambió. Revisa la conexión original.");

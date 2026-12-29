@@ -78,7 +78,8 @@ export async function POST(request: Request) {
       case "launch":
       case "pause":
       case "resume":
-        if (data.action!=="pause") await refreshPermissions(sql, data.id);
+      case "stopPending":
+        if (["review","launch","resume"].includes(data.action)) await refreshPermissions(sql, data.id);
         return json(await manage(sql, data));
       default:
         throw new DirectoryError("Acción desconocida.");

@@ -48,7 +48,7 @@ test("Bajas y datos dudosos en Zoho se detectan incluso si cambia una columna", 
   assert.equal(contacts.isStop("¿Cuándo baja el precio?"), false);
 });
 test("No transfiere autorización a otra dirección, ni envía a teléfonos compartidos", async () => {
-  const entry = { ...contacts.prepare(sample), id: "1" };
+  const entry = { ...contacts.prepare(sample), email:"user@qa.example.edu",id: "1" };
   const second = { ...entry, id: "2", email: "other@example.org" };
   const grants = [
     { person: "1", channel: "email", target: contacts.fingerprint("email", entry.email) },
@@ -63,9 +63,15 @@ test("No transfiere autorización a otra dirección, ni envía a teléfonos comp
   blocks.push(grants[0]);
   [row] = await contacts.audience(sql);
   assert.equal(row.mailState, "Baja");
-  entry.email = "changed@example.org";
+  entry.email = "changed@qa.example.edu";
   [row] = await contacts.audience(sql);
   assert.equal(row.mailState, "Sin permiso");
+});
+test("Mailing conserva el dato pero aparta las direcciones de prueba y los errores de dominio",()=>{
+  for (const value of ["test@instituto.edu","usuario@example.com","persona@noemail.invalid","name@gmail.comn","persona@hotmail.con","a..b@host.edu"])
+    assert.equal(contacts.needsEmailReview(value),true);
+  for (const value of ["autor+tag@qa.example.edu","persona@dominio.com.co","ejemplo@dominio.com.ar"])
+    assert.equal(contacts.needsEmailReview(value),false);
 });
 async function isolated(file, deps, scope = {}) {
   const source = await readFile(new URL("../lib/campaigns/" + file + ".ts", import.meta.url), "utf8");
@@ -196,7 +202,7 @@ test("Mailing usa el CRM real, registra 700 sin reenviar y protege la siguiente 
     await sql`CREATE SCHEMA ${sql(schema)}`;
     await contacts.init(sql);
     await sql`INSERT INTO crm_directory(id,name,email,phone,country,notes,channels)
-      SELECT lpad(i::text,4,'0'),'Test','p'||i||'@example.org','','AR','','Zoho' FROM generate_series(1,712) i`;
+      SELECT lpad(i::text,4,'0'),'Test','p'||i||'@qa.example.edu','','AR','','Zoho' FROM generate_series(1,712) i`;
     const people=(await contacts.audience(sql)).map(p=>({person:p.id,channel:"email",target:contacts.fingerprint("email",p.email),evidence:"test"}));
     await sql`INSERT INTO crm_consents ${sql(people)}`;
     const spec={...celebration.invitationDraft,limit:700};
@@ -234,7 +240,7 @@ test("Mailing usa el CRM real, registra 700 sin reenviar y protege la siguiente 
     assert.equal(view.count,4);
     assert.equal(view.ids[0],"0702");
     const launch={...view,action:"launch",confirm:true,id,revision:1};
-    await contacts.block(sql,"email","p702@example.org","test");
+    await contacts.block(sql,"email","p702@qa.example.edu","test");
     await assert.rejects(jobs.manage(sql,launch),/cambió/);
     const again=await jobs.manage(sql,{action:"review",id,revision:1});
     assert.equal(again.ids[0],"0703");
@@ -257,7 +263,7 @@ test("Mailing usa el CRM real, registra 700 sin reenviar y protege la siguiente 
         if(opts.method==="GET") {
           if(path==="/broadcasts/"+payload.broadcastId+"/recipients"){
             assert.equal(new URL(url).searchParams.get("type"),"bounced");
-            return Response.json({has_more:false,data:[{id:"opaque",email:"p1@example.org",bounce_type:"permanent"}]});
+            return Response.json({has_more:false,data:[{id:"opaque",email:"p1@qa.example.edu",bounce_type:"permanent"}]});
           }
           assert.ok(["/segments","/contacts","/segments/"+segmentId+"/contacts"].includes(path));
           return Response.json({has_more:false,data:path==="/segments"?segments:members});
@@ -290,7 +296,7 @@ test("Mailing usa el CRM real, registra 700 sin reenviar y protege la siguiente 
     const review=await jobs.manage(sql,{...options,action:"review"});
     await jobs.manage(sql,{...options,...review,action:"launch",confirm:true});
     assert.equal(await marketing.tickMarketing(sql),true);
-    assert.deepEqual(members.map(m=>m.email),["p707@example.org","p708@example.org"]);
+    assert.deepEqual(members.map(m=>m.email),["p707@qa.example.edu","p708@qa.example.edu"]);
     assert.equal(calls,0);
     assert.equal(await marketing.tickMarketing(sql),true);
     assert.equal(draft.send,false);
@@ -301,6 +307,12 @@ test("Mailing usa el CRM real, registra 700 sin reenviar y protege la siguiente 
     const [uncertain]=await sql`SELECT status,broadcast_id FROM crm_campaigns WHERE id=${extra.id}`;
     assert.equal(uncertain.status,"submitting");
     assert.equal(uncertain.broadcast_id,broadcastId);
+    await assert.rejects(jobs.manage(sql,{id:extra.id,action:"stopPending",revision:2,confirm:true}),/pausada/);
+    await jobs.manage(sql,{id,action:"pause",revision:2});
+    await jobs.manage(sql,{id,action:"stopPending",revision:3,confirm:true});
+    assert.equal((await jobs.selection(sql,{spec})).available,8);
+    assert.equal((await jobs.recipientLog(sql,id)).filter(row=>row.status==="skipped").length,4);
+    assert.equal(calls,1);
   }finally{
     await sql`DROP SCHEMA IF EXISTS ${sql(schema)} CASCADE`;
     await sql.end();

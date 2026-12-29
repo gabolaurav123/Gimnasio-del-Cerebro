@@ -889,6 +889,7 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                   {bulk && !pendingSelection && count>1000 && <p role="alert" className={c.warning}>Reduce la selección. Marketing Free permite hasta 1.000 contactos almacenados en toda la cuenta.</p>}
                 </>}
                 <p>{pendingSelection?"Consultando exclusiones…":fmt(available)+" de "+fmt(segment.length)+" fichas disponibles."} Se excluyen bajas, destinos compartidos, datos incompletos y fichas sin permiso.
+                  {isEmail && " También se omiten los correos de prueba, los que necesitan revisión y los rebotes permanentes."}
                   {isInvitation && " También se excluyen los inscritos y quienes ya recibieron esta invitación o están en su cola."}
                 </p>
                 {isEmail && !pendingSelection && <>
@@ -1122,6 +1123,12 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                         setNotice("Bajas actualizadas. "+fmt(result.bounces)+" rebotes registrados.");
                       })}><RefreshCw/> Actualizar bajas y rebotes</button>}
                     <button onClick={() => compose(j)}>{j.status === "draft" ? "Editar" : "Duplicar"}</button>
+                    {isEmail && j.status==="paused" && !j.broadcast_id && j.pending>0 &&
+                      <button disabled={busy} onClick={()=>void perform(async()=>{
+                        if(!window.confirm("¿Cerrar la campaña y omitir los "+fmt(j.pending)+" correos pendientes? Se conservará el historial y podrás preparar otra lista."))return;
+                        await post({action:"stopPending",id:j.id,revision:j.revision,confirm:true});
+                        await load();
+                      })}>Cancelar pendientes</button>}
                     {["running", "paused","assembling"].includes(j.status) && (
                       <button
                         onClick={() =>
@@ -1199,7 +1206,7 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                       "Sin permiso",
                       "Compartido",
                       "Sin dato",
-                      ...(!isEmail ? ["Revisar número"] : ["Rebote permanente"]),
+                      ...(!isEmail ? ["Revisar número"] : ["Rebote permanente","Revisar correo"]),
                     ].map((f) => (
                       <option key={f}>{f}</option>
                     ))}

@@ -139,7 +139,8 @@ test(
       const [contact] = people;
       assert.ok(contact.tags.includes(event.tag));
       assert.equal(contact.waState, "Sin permiso");
-      assert.equal(contact.mailState, "Disponible");
+      assert.equal(contact.mailState, "Revisar correo");
+      assert.equal((await sql`SELECT count(*)::int AS n FROM crm_consents WHERE person=${contact.id} AND channel='email'`)[0].n,1);
       assert.equal((await sql`SELECT * FROM gdc_event_messages`).length, 3);
       await db.saveSettings(sql, {
         video: "https://youtu.be/abcdefg1234",
