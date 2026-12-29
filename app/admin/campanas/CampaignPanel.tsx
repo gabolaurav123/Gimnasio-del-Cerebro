@@ -22,6 +22,8 @@ import {
 import type { Contact, Channel } from "../../../lib/campaigns/contacts";
 import type { Spec } from "../../../lib/campaigns/jobs";
 import { challenge, destinations, renderLetter } from "../../../lib/campaigns/letter";
+import { invitation, invitationId } from "../../../lib/campaigns/celebration.mjs";
+import { start, tag } from "../../../lib/celebration/event";
 import { Monitor, Smartphone, Eye, Download, FilePenLine } from "lucide-react";
 import { request, date, errorMessage } from "../tools/request";
 import s from "../tools/Tools.module.css";
@@ -149,7 +151,10 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
   const load = useCallback(async () => {
     const next = await request<Dashboard>("campaigns");
     if (!started.current && channel === "email") {
-      const featured = next.jobs.find(
+      const upcoming = next.jobs.find(
+        (j) => j.id === invitationId && j.status === "draft" && Date.now() < start,
+      );
+      const featured = upcoming ?? next.jobs.find(
         (j) => j.spec.channel === "email" && j.status === "draft" && j.spec.template === challenge.template,
       );
       if (featured) {
@@ -341,7 +346,10 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
       (!spec.source || p.channels.split(", ").includes(spec.source)) &&
       (!spec.tag || p.tags.split("|").includes(spec.tag)),
   );
-  const eligible = segment.filter((p) => active(p, spec.channel));
+  const isInvitation = isEmail && spec.template === invitation.template;
+  const eligible = segment.filter((p) =>
+    active(p, spec.channel) && !(isInvitation && p.tags.split("|").includes(tag)),
+  );
   const list = people.filter(
     (p) =>
       (!filter || state(p, channel) === filter) &&
@@ -357,8 +365,13 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
   const saved = !mail.token && mail.from === data.mail.from && mail.reply === data.mail.reply;
   const count = preview?.count ?? eligible.length;
   const daily = data.quota?.daily || 100;
+  const remaining = data.quota
+    ? Math.max(0, Math.min(daily - data.quota.today, data.quota.monthly - data.quota.month))
+    : null;
   const days = Math.ceil(count / daily);
-  const resumeNote = days > 1
+  const resumeNote = isInvitation
+    ? "Solo se envían invitaciones hasta el inicio del evento. Al comenzar se omiten las pendientes. El cupo se comparte con las confirmaciones."
+    : days > 1
     ? "La campaña se enviará en varias tandas automáticas, con un máximo de " + fmt(daily) + " correos por día."
     : "Si se agota el cupo, los correos pendientes se enviarán cuando vuelva a estar disponible.";
   const fields = [
@@ -512,7 +525,7 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
           <summary>Cómo usar Mailing · Guía rápida</summary>
           <ol>
             <li><b>Conecta Resend una sola vez.</b> Guarda el remitente y la clave de solo envío. Prueba la conexión con el simulador. Si ya figura «Conectado», puedes seguir.</li>
-            <li><b>Prepara el correo.</b> En Diseño del correo, elige el reto de memoria o una carta nueva. Abre «Editar contenido y botón». Usa <code>{"{{nombre}}"}</code> para el saludo. Comprueba Móvil y Escritorio. Guarda el borrador.</li>
+            <li><b>Prepara el correo.</b> Elige GDC Celebration, el reto de memoria o una carta nueva. Abre «Editar contenido y botón». Usa <code>{"{{nombre}}"}</code> para el saludo. Comprueba Móvil y Escritorio. Guarda el borrador.</li>
             <li><b>Define el público.</b> Selecciona origen, país, etapa o entrenamiento. En Destinatarios puedes revisar los permisos. Los correos sin autorización, con baja o duplicados quedan fuera.</li>
             <li><b>Revisa y confirma.</b> «Revisar campaña» guarda el borrador y te permite comprobar los primeros destinatarios. Para iniciar el envío, marca la casilla, pulsa Enviar y confirma el total.</li>
             <li><b>Sigue el progreso.</b> Abre Borradores e historial. Puedes pausar y reanudar. Si se agota el cupo, la cola continúa automáticamente al renovarse. Puedes cerrar el navegador.</li>
@@ -580,10 +593,14 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                             )
                           )
                             return;
-                          if (e.target.value === challenge.template) {
-                            change({ ...challenge });
+                          const clear = { activities: undefined, closing: undefined, challenge: undefined, hint: undefined };
+                          if (e.target.value === invitation.template) {
+                            change({ ...clear, ...invitation });
+                          } else if (e.target.value === challenge.template) {
+                            change({ ...clear, ...challenge });
                           } else {
                             change({
+                              ...clear,
                               title: "",
                               template: "",
                               content: "",
@@ -592,14 +609,13 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                               preheader: "",
                               button: "",
                               destination: "entrenamientos",
-                              challenge: "",
-                              hint: "",
                             });
                           }
                           setCurrent(null);
                           setEdit(true);
                         }}
                       >
+                        <option value={invitation.template}>GDC Celebration 2026–2027 · Invitación</option>
                         <option value={challenge.template}>Estimulación cerebral · Reto de memoria</option>
                         <option value="">Carta del Gimnasio</option>
                       </select>
@@ -635,7 +651,7 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                           />
                         </label>
                         <label>
-                          {spec.template === challenge.template ? "Saludo e instrucciones" : "Mensaje"}
+                          {spec.template === challenge.template ? "Saludo e instrucciones" : isInvitation ? "Saludo e invitación" : "Mensaje"}
                           <textarea
                             rows={5}
                             value={spec.content}
@@ -647,6 +663,20 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                           Usa <code>{"{{nombre}}"}</code> para personalizar el saludo. El ejemplo usa un nombre
                           ficticio.
                         </p>
+                        {isInvitation && (
+                          <>
+                            <label>
+                              Actividades · una por línea
+                              <textarea rows={6} maxLength={1200} value={spec.activities ?? invitation.activities}
+                                onChange={(e) => change({ activities: e.target.value })} />
+                            </label>
+                            <label>
+                              Despedida
+                              <textarea rows={6} maxLength={1600} value={spec.closing ?? invitation.closing}
+                                onChange={(e) => change({ closing: e.target.value })} />
+                            </label>
+                          </>
+                        )}
                         {spec.template === challenge.template && (
                           <>
                             <label>
@@ -681,7 +711,8 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                         <label>
                           Destino del botón
                           <select
-                            value={spec.destination || "entrenamientos"}
+                            disabled={isInvitation}
+                            value={isInvitation ? invitation.destination : spec.destination || "entrenamientos"}
                             onChange={(e) => change({ destination: e.target.value as Spec["destination"] })}
                           >
                             {Object.entries(destinations).map(([id, label]) => (
@@ -710,8 +741,9 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                   ))}
                 </div>
                 <p>
-                  De {fmt(segment.length)} fichas, {fmt(eligible.length)} tienen permiso y un destino único. Los
-                  datos incompletos, compartidos o dados de baja quedan fuera.
+                  De {fmt(segment.length)} fichas, {fmt(eligible.length)} pueden recibir este mensaje.
+                  Se excluyen datos incompletos, destinos compartidos, bajas y fichas sin permiso.
+                  {isInvitation && " También se excluyen las personas ya inscritas en GDC Celebration."}
                 </p>
                 {!isEmail && <h3>2. Prepara el mensaje</h3>}
                 {!isEmail && (
@@ -795,8 +827,10 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                 {isEmail ? (
                   <>
                     <div className={c.quota}>
-                      <b>Resend Free · {fmt(daily)} al día</b>
-                      {count > 0 && <span>Al menos {days} {days === 1 ? "día" : "días"} con el cupo completo</span>}
+                      <b>Resend Free · {remaining === null ? fmt(daily) + " al día" : "Hasta " + fmt(remaining) + " de " + fmt(daily) + " disponibles hoy"}</b>
+                      {isInvitation ? (
+                        <span>Las confirmaciones también usan este cupo. Las invitaciones se detienen el 30 de diciembre a las 12:00 de Colombia. Si el cupo se agota, parte del público puede quedar fuera. <a href="https://resend.com/settings/usage" target="_blank" rel="noreferrer">Ver consumo en Resend</a></span>
+                      ) : count > 0 && <span>Al menos {days} {days === 1 ? "día" : "días"} con el cupo completo</span>}
                     </div>
                     {emailPreview(false)}
                     {full && (
@@ -809,7 +843,7 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                         {emailPreview(true)}
                       </dialog>
                     )}
-                    <p>El saludo usa un nombre de ejemplo. Cada destinatario recibirá su propio enlace de baja.</p>
+                    <p>Cada destinatario recibirá su propio enlace de baja.</p>
                   </>
                 ) : (
                   <>
@@ -906,7 +940,7 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                       <div className={c.message}>
                         {j.spec.subject || j.spec.template}
                         {"\n"}
-                        {j.spec.content}
+                        {j.spec.template === invitation.template && isEmail ? renderLetter(j.spec, sample).text : j.spec.content}
                       </div>
                     </details>
                   </div>

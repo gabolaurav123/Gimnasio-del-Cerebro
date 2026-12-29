@@ -4,6 +4,8 @@ import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as letter from "../lib/campaigns/letter.ts";
+import * as celebration from "../lib/campaigns/celebration.mjs";
+import * as event from "../lib/celebration/event.ts";
 import * as contacts from "../lib/campaigns/contacts.ts";
 import * as quota from "../lib/campaigns/quota.ts";
 import * as intake from "../lib/inbox/intake.mjs";
@@ -116,6 +118,8 @@ test("Resend envía un único destino con baja individual, HTML escapado e idemp
 });
 test("Una revisión fija mensaje, canal y destinatarios, y excluye bajas", async () => {
   const jobs = await isolated("jobs", {
+    "./celebration.mjs": celebration,
+    "../celebration/event": event,
     "../inbox/intake.mjs": intake,
     "../inbox/meta": {},
     "./contacts": contacts,
@@ -136,6 +140,14 @@ test("Una revisión fija mensaje, canal y destinatarios, y excluye bajas", async
   const spec = { source: "Zoho", channel: "email", country: "Argentina", content: "Hola" };
   const list = [p, { ...p, id: "p2", mailState: "Baja" }, { ...p, id: "p3", channels: "Web" }];
   const first = jobs.review(list, spec);
+  const invited = { ...p, tags: "Neurofitness Active" };
+  const enrolled = { ...p, id: "p4", tags: "CRM|" + event.tag };
+  const pool = [invited, enrolled, { ...invited, id: "p5", mailState: "Baja" }];
+  assert.deepEqual(jobs.review(pool, celebration.invitationDraft).recipients, [invited]);
+  assert.equal(jobs.review(pool, spec).count, 2);
+  assert.equal(jobs.invitationExpired(celebration.invitationDraft, event.start - 1), false);
+  assert.equal(jobs.invitationExpired(celebration.invitationDraft, event.start), true);
+  assert.equal(jobs.invitationExpired(spec, event.start), false);
   assert.equal(first.count, 1);
   assert.notEqual(jobs.review(list, { ...spec, content: "Cambio" }).digest, first.digest);
   assert.equal(jobs.review(list, { ...spec, channel: "whatsapp" }).count, 0);
@@ -143,6 +155,79 @@ test("Una revisión fija mensaje, canal y destinatarios, y excluye bajas", async
   assert.notEqual(jobs.review(list, spec).digest, first.digest);
 });
 
+test("Celebration guarda una sola invitación editable y no encola mensajes al iniciar", {
+  skip: !process.env.CELEBRATION_QA_DATABASE,
+}, async () => {
+  const url = process.env.CELEBRATION_QA_DATABASE;
+  assert.equal(new URL(url).hostname, "127.0.0.1");
+  const postgres = (await import("postgres")).default;
+  const crypto = await import("node:crypto");
+  const schema = "mail_draft_" + crypto.randomBytes(6).toString("hex");
+  const sql = postgres(url, { max: 2, onnotice: () => {}, connection: { search_path: schema } });
+  const jobs = await isolated("jobs", {
+    "./celebration.mjs": celebration, "../celebration/event": { ...event, start: 0 },
+    "../inbox/intake.mjs": intake, "../inbox/meta": {}, "./contacts": contacts, "./email": {},
+    "./quota": quota, "node:crypto": crypto, zod: await import("zod"),
+  });
+  try {
+    await sql`CREATE SCHEMA ${sql(schema)}`;
+    await contacts.init(sql);
+    const [draft] = await jobs.campaigns(sql);
+    assert.equal(draft.status, "draft");
+    assert.equal(draft.total, 0);
+    assert.equal(draft.id, celebration.invitationId);
+    const edited = { ...draft.spec, subject:"Invitación editada" };
+    await jobs.save(sql, { ...draft, spec: edited });
+    const again = postgres(url, { max: 1, onnotice: () => {}, connection: { search_path: schema } });
+    try {
+      await contacts.init(again);
+      const saved = await jobs.campaigns(again);
+      assert.equal(saved.length, 1);
+      assert.equal(saved[0].spec.subject, edited.subject);
+      assert.equal(saved[0].spec.activities, edited.activities);
+      assert.equal(saved[0].spec.destination, "celebration2027");
+    } finally {
+      await again.end();
+    }
+    assert.equal(await jobs.tick(sql), false);
+    assert.equal((await jobs.campaigns(sql))[0].status, "draft");
+    await sql`UPDATE crm_campaigns SET status='running',resume_after=now()+interval '2 days'`;
+    await sql`INSERT INTO crm_outbox(id,campaign,target,revision) VALUES ('sample',${draft.id},'test',1)`;
+    assert.equal(await jobs.tick(sql), false);
+    const [expired] = await jobs.campaigns(sql);
+    assert.equal(expired.skipped, 1);
+    assert.equal(expired.accepted, 0);
+  } finally {
+    await sql`DROP SCHEMA IF EXISTS ${sql(schema)} CASCADE`;
+    await sql.end();
+  }
+});
+
+test("La invitación conserva horarios, mensaje y enlaces con y sin imágenes", async () => {
+  const spec = celebration.invitationDraft;
+  const preview = letter.renderLetter(spec, "Andrea");
+  const live = letter.renderLetter(spec, "", "https://gimnasiodelcerebro.com/api/campanas/baja?t=sample");
+  assert.ok(!preview.html.includes("baja?t="));
+  assert.equal(live.subject, spec.subject);
+  assert.equal(live.html.split('href="' + event.base + '"').length - 1, 3);
+  assert.ok(live.html.length < 90000);
+  for (const body of [live.text, live.html]) {
+    for (const phrase of [
+      ...spec.activities.split("\n"), ...spec.closing.split("\n\n"), ...spec.content.split("\n\n"),
+      "Dra. Marisa Cardozo", "Soay Chaiwat Phohom", "Enrique y Ricardo", "Salvador Esteban",
+      "Luis Musa", "Barbs Pereyra", "Carlos Sat Nam", "Ama Cascales", "Dharmapa",
+      "12:00 m.", "Colombia", "14:00 h", "Argentina", "30 de diciembre de 2026", spec.button,
+      "En vivo por YouTube", event.base, "¡Los límites están en tu mente!", "baja?t=sample",
+    ]) assert.ok(body.includes(phrase), phrase);
+    assert.doesNotMatch(body, /Kike|Quique|reto-memoria|Vista previa|entrenamientos/);
+  }
+  for (const [, path] of live.html.matchAll(/<img[^>]*src="https:\/\/gimnasiodelcerebro\.com([^"]+)"/g)) {
+    assert.ok((await readFile(new URL("../public" + path, import.meta.url))).length > 0);
+  }
+  const hostile = letter.renderLetter({ ...spec, closing:"<script>bad</script>", content:"Hola {{nombre}}", destination:"blog" }, "<Ana>");
+  assert.match(hostile.html,/&lt;Ana&gt;/);
+  assert.doesNotMatch(hostile.html, /<script>|href="[^"]+\/blog"/);
+});
 test("El correo del reto conserva el diseño y solo activa la baja personal en el envío", () => {
   const spec = { ...letter.challenge };
   const draft = letter.renderLetter(spec, "Andrea");

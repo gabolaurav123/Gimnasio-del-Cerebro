@@ -6,6 +6,7 @@ import {
   type CountryCode,
 } from "libphonenumber-js/max";
 import type postgres from "postgres";
+import { invitationDraft, invitationId } from "./celebration.mjs";
 import { clean, DirectoryError, initDirectory, normalized } from "../inbox/intake.mjs";
 
 export type Channel = "email" | "whatsapp";
@@ -95,6 +96,9 @@ export async function init(sql: DB) {
       UNIQUE(campaign,target))`;
           await tx`CREATE INDEX IF NOT EXISTS crm_outbox_queue ON crm_outbox(campaign,status)`;
           await tx`ALTER TABLE crm_campaigns ADD COLUMN IF NOT EXISTS resume_after timestamptz`;
+          await tx`INSERT INTO crm_campaigns (id,spec,status)
+            VALUES (${invitationId},${JSON.stringify(invitationDraft)},'draft')
+            ON CONFLICT (id) DO NOTHING`;
           await tx`CREATE TABLE IF NOT EXISTS crm_mail_usage (
             day date PRIMARY KEY, used integer NOT NULL DEFAULT 0, last_probe timestamptz)`;
           const [legacy] =

@@ -1,3 +1,5 @@
+import { invitation, renderInvitation } from "./celebration.mjs";
+
 export const challenge = {
   title: "Estimulación cerebral · El reto de los cinco objetos",
   subject: "¿Puedes recordar estos cinco objetos en orden?",
@@ -14,6 +16,7 @@ export const challenge = {
 } as const;
 
 export const destinations = {
+  celebration2027: "GDC Celebration 2026–2027",
   entrenamientos: "Entrenamientos",
   "entrenamientos/neuroretos": "Neuroretos",
   "entrenamientos/neurofitness-active": "Neurofitness Active",
@@ -22,6 +25,8 @@ export const destinations = {
   blog: "Blog",
 };
 export type Design = {
+  activities?: string;
+  closing?: string;
   template?: string;
   preheader?: string;
   headline?: string;
@@ -59,6 +64,20 @@ export function renderLetter(
   const subject = personalize(spec.subject).replace(/[\r\n]/g, " ");
   const title = personalize(spec.headline?.trim() || (memory ? challenge.headline : ""));
   const intro = personalize(spec.content);
+  if (spec.template === invitation.template) {
+    return renderInvitation({
+      subject,
+      snippet: personalize(spec.preheader?.trim() || spec.subject),
+      headline: title || invitation.headline,
+      intro,
+      activities: personalize(spec.activities ?? invitation.activities),
+      closing: personalize(spec.closing ?? invitation.closing),
+      button: personalize(spec.button?.trim() || invitation.button),
+      link: origin + "/" + invitation.destination,
+      unsubscribe,
+      escape,
+    });
+  }
   const step = personalize(spec.challenge ?? challenge.challenge);
   const hint = personalize(spec.hint ?? challenge.hint);
   const snippet = personalize(spec.preheader?.trim() || spec.subject);

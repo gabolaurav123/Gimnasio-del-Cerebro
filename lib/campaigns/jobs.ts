@@ -5,6 +5,8 @@ import { marketingTemplates, sendTemplate } from "../inbox/meta";
 import { type Contact, type DB, audience, fingerprint, hash } from "./contacts";
 import { requireMail, sendEmail } from "./email";
 import { claim, release, MailWait, deferMail } from "./quota";
+import { invitation } from "./celebration.mjs";
+import { start, tag } from "../celebration/event";
 
 const specSchema = z.object({
   title: z.string().trim().min(1).max(100),
@@ -22,9 +24,12 @@ const specSchema = z.object({
   headline: z.string().max(95).optional(),
   challenge: z.string().max(320).optional(),
   hint: z.string().max(400).optional(),
+  activities: z.string().max(1200).optional(),
+  closing: z.string().max(1600).optional(),
   button: z.string().max(55).optional(),
   destination: z
     .enum([
+      "celebration2027",
       "entrenamientos",
       "entrenamientos/neuroretos",
       "entrenamientos/neurofitness-active",
@@ -35,6 +40,12 @@ const specSchema = z.object({
     .optional(),
 });
 export type Spec = z.infer<typeof specSchema>;
+function isInvitation(s: Spec) {
+  return s.channel === "email" && s.template === invitation.template;
+}
+export function invitationExpired(s: Spec, now = Date.now()) {
+  return isInvitation(s) && now >= start;
+}
 export function selected(p: Contact, s: Spec) {
   return (
     (!s.source || p.channels.split(", ").includes(s.source)) &&
@@ -44,6 +55,7 @@ export function selected(p: Contact, s: Spec) {
   );
 }
 function recipient(p: Contact, s: Spec) {
+  if (isInvitation(s) && p.tags.split("|").includes(tag)) return false;
   return selected(p, s) && (s.channel === "email" ? p.mailState : p.waState) === "Disponible";
 }
 export function review(people: Contact[], spec: Spec) {
@@ -52,6 +64,8 @@ export function review(people: Contact[], spec: Spec) {
   return { digest, count: recipients.length, recipients };
 }
 async function checkProvider(sql: DB, spec: Spec) {
+  if (invitationExpired(spec))
+    throw new DirectoryError("El encuentro ya comenzó. Las invitaciones están cerradas.");
   if (spec.channel === "email") {
     if (
       !spec.subject ||
@@ -157,6 +171,18 @@ export async function tick(sql: DB) {
   await sql`WITH lost AS (UPDATE crm_outbox SET status='unknown' WHERE status='processing' AND updated<now()-interval '3 minutes' RETURNING campaign)
     UPDATE crm_campaigns SET status='paused',note='Comprueba los envíos sin confirmar en el proveedor antes de reanudar.',revision=revision+1
     WHERE id IN(SELECT campaign FROM lost) AND status='running'`;
+  // Free accounts may otherwise resume the invitation days after the event.
+  if (Date.now() >= start) {
+    await sql`WITH closed AS (
+      UPDATE crm_campaigns c SET status='done',note='El encuentro comenzó. Se omitieron las invitaciones pendientes.',
+        updated=now(),resume_after=NULL,revision=revision+1
+      WHERE status='running' AND spec::jsonb->>'channel'='email'
+        AND spec::jsonb->>'template'=${invitation.template}
+        AND NOT EXISTS(SELECT 1 FROM crm_outbox o WHERE o.campaign=c.id AND o.status='processing')
+      RETURNING id
+    ) UPDATE crm_outbox SET status='skipped',updated=now()
+      WHERE status='pending' AND campaign IN(SELECT id FROM closed)`;
+  }
   const [job] = await sql`SELECT * FROM crm_campaigns WHERE status='running'
     AND (resume_after IS NULL OR resume_after <= now()) ORDER BY updated LIMIT 1`;
   if (!job) return false;
@@ -171,6 +197,7 @@ export async function tick(sql: DB) {
     return true;
   }
   for (let i = 0; i < 15; i++) {
+    if (invitationExpired(spec)) return true;
     const next = await sql.begin(async (tx) => {
       if (spec.channel === "email")
         await tx`SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':mail-budget'))`;
@@ -193,7 +220,8 @@ export async function tick(sql: DB) {
         (
           await tx`SELECT 1 FROM crm_consents c JOIN crm_directory d ON c.person=d.id WHERE c.person=${p.id} AND d.revision=${item.revision}
           AND c.channel=${spec.channel} AND c.target=${item.target}
-          AND NOT EXISTS (SELECT 1 FROM crm_suppressions WHERE target=c.target)`
+          AND NOT EXISTS (SELECT 1 FROM crm_suppressions WHERE target=c.target)
+          AND (${!isInvitation(spec)} OR NOT EXISTS (SELECT 1 FROM crm_tags t WHERE t.person=d.id AND t.tag=${tag}))`
         ).length;
       const slot = ok && spec.channel === "email" ? await claim(tx) : "";
       if (slot instanceof MailWait) {
