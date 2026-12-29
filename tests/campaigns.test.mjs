@@ -210,6 +210,21 @@ test("Mailing usa el CRM real, registra 700 sin reenviar y protege la siguiente 
     assert.equal(archived.total,700);
     assert.equal(archived.pending,0);
     assert.equal(archived.accepted,0);
+    const snapshot={id:payload.id,confirm:true,broadcastId:payload.broadcastId,observedAt:new Date().toISOString(),delivered:371,
+      bounces:[{target:people[0].target,kind:"permanent"},{target:people[1].target,kind:"transient"}]};
+    await assert.rejects(jobs.recordReport(sql,{...snapshot,delivered:700}),/entregas/);
+    await assert.rejects(jobs.recordReport(sql,{...snapshot,bounces:[{target:people[710].target,kind:"permanent"}]}),/coinciden/);
+    assert.equal((await jobs.recordReport(sql,snapshot)).bounces,2);
+    assert.equal((await jobs.recordReport(sql,snapshot)).bounces,2);
+    const [first,second]=await contacts.audience(sql);
+    assert.equal(first.mailState,"Rebote permanente");
+    assert.equal(second.mailState,"Disponible");
+    const [observed]=await jobs.campaigns(sql);
+    assert.equal(observed.submitted,700);
+    assert.equal(observed.permanent,1);
+    assert.equal(observed.transient,1);
+    assert.equal(observed.report_delivered,371);
+    assert.equal((await jobs.recipientLog(sql,payload.id)).filter(r=>r.bounce_kind).length,2);
     assert.equal(await jobs.tick(sql),false);
     await sql`INSERT INTO crm_tags(person,tag) VALUES('0701',${event.tag})`;
     assert.equal((await jobs.selection(sql,{spec})).available,11);
@@ -240,6 +255,10 @@ test("Mailing usa el CRM real, registra 700 sin reenviar y protege la siguiente 
       fetch:async (url,opts)=>{
         const path=new URL(url).pathname,body=opts.body && JSON.parse(opts.body);
         if(opts.method==="GET") {
+          if(path==="/broadcasts/"+payload.broadcastId+"/recipients"){
+            assert.equal(new URL(url).searchParams.get("type"),"bounced");
+            return Response.json({has_more:false,data:[{id:"opaque",email:"p1@example.org",bounce_type:"permanent"}]});
+          }
           assert.ok(["/segments","/contacts","/segments/"+segmentId+"/contacts"].includes(path));
           return Response.json({has_more:false,data:path==="/segments"?segments:members});
         }
@@ -264,6 +283,8 @@ test("Mailing usa el CRM real, registra 700 sin reenviar y protege la siguiente 
     assert.throws(()=>marketing.planSegment(["p701@example.org"],Array(1000).fill({email:"existing@example.org"}),[]),/1.000/);
     assert.throws(()=>marketing.planSegment(["p702@example.org"],[{email:"p702@example.org",unsubscribed:true}],[]),/baja/);
     await sql`INSERT INTO crm_mail_config(key,vault) VALUES('marketing','sim')`;
+    assert.equal((await marketing.syncRejections(sql,{id:payload.id,confirm:true})).bounces,2);
+    await marketing.refreshPermissions(sql,payload.id);
     const extra=await jobs.save(sql,{spec:{...spec,delivery:"broadcast",limit:2}});
     const options={id:extra.id,revision:1};
     const review=await jobs.manage(sql,{...options,action:"review"});

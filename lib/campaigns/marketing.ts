@@ -4,7 +4,7 @@ import { sealMail, openMail } from "../inbox/meta";
 import { audience, fingerprint, hash, type DB } from "./contacts";
 import { requireMail } from "./email";
 import { renderLetter } from "./letter";
-import { invitationExpired, review, specSchema, type Spec } from "./jobs";
+import { invitationExpired, review, specSchema, recordReport, type Spec } from "./jobs";
 import { invitation } from "./celebration.mjs";
 import { eventId } from "../celebration/event";
 
@@ -40,7 +40,7 @@ export function marketingApi(key:string) {
     const seen=new Set<string>();
     do {
       const page=z.object({has_more:z.boolean(),data:z.array(schema)}).parse(
-        await call(path+"?limit=100"+(after?"&after="+after:"")));
+        await call(path+(path.includes("?")?"&":"?")+"limit=100"+(after?"&after="+encodeURIComponent(after):"")));
       for(const row of page.data){
         if (seen.has(row.id)) fail("La audiencia cambió durante la lectura. Actualiza el listado.");
         seen.add(row.id);
@@ -92,6 +92,29 @@ export async function configureMarketing(sql:DB,data:Record<string,unknown>) {
   return {message:"Marketing verificado. "+all.length+" de 1.000 contactos en Resend. Bajas sincronizadas con GDC."};
 }
 function normalize(s:string) {return s.trim().toLowerCase()}
+
+// When Marketing is linked, never start a new list based on cached permissions alone.
+export async function refreshPermissions(sql:DB, id:unknown) {
+  if(typeof id!=="string") return;
+  const [campaign]=await sql`SELECT spec FROM crm_campaigns WHERE id=${id}`;
+  if(!campaign || JSON.parse(campaign.spec).channel!=="email") return;
+  const token=await keyFor(sql);
+  if(token) await syncOptOuts(sql,await marketingApi(token).list("/contacts",member));
+}
+
+export async function syncRejections(sql:DB, input:Record<string,unknown>) {
+  if(typeof input.id!=="string" || input.confirm!==true) fail("Selecciona una campaña y confirma la sincronización.");
+  const [campaign]=await sql`SELECT broadcast_id FROM crm_campaigns WHERE id=${input.id} AND status='done'`;
+  if(!campaign?.broadcast_id) fail("No hay un informe masivo disponible.");
+  const token=await keyFor(sql);
+  if(!token) fail("Conecta Marketing en Mailing.");
+  const api=marketingApi(token),broadcastId=uuid.parse(campaign.broadcast_id);
+  const bounces=await api.list("/broadcasts/"+broadcastId+"/recipients?type=bounced",
+    z.object({id:z.string().min(1), email:z.string(),bounce_type:z.enum(["permanent","transient","undetermined"]).nullish()}));
+  await syncOptOuts(sql,await api.list("/contacts",member));
+  return recordReport(sql,{id:input.id,broadcastId,confirm:true,observedAt:new Date().toISOString(),
+    bounces:bounces.map(r=>({target:fingerprint("email",normalize(r.email)),kind:r.bounce_type||"undetermined"}))});
+}
 export function planSegment(wanted:string[], all:z.infer<typeof member>[], current:z.infer<typeof member>[]) {
   const byEmail=new Map(all.map(r=>[normalize(r.email),r]));
   const inSegment=new Set(current.map(r=>normalize(r.email)));

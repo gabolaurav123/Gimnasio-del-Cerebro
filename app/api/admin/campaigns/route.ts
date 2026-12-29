@@ -4,8 +4,8 @@ import { marketingTemplates } from "../../../../lib/inbox/meta";
 import { init, audience, permission, importZoho } from "../../../../lib/campaigns/contacts";
 import { budget } from "../../../../lib/campaigns/quota";
 import { saveMail, mailStatus, verifyMail } from "../../../../lib/campaigns/email";
-import { campaigns, manage, save, selection, recipientLog, recordBroadcast, confirmationCounts } from "../../../../lib/campaigns/jobs";
-import { marketingState, configureMarketing } from "../../../../lib/campaigns/marketing";
+import { campaigns, manage, save, selection, recipientLog, recordBroadcast, recordReport, confirmationCounts } from "../../../../lib/campaigns/jobs";
+import { marketingState, configureMarketing, refreshPermissions, syncRejections } from "../../../../lib/campaigns/marketing";
 export async function GET(request: Request) {
   try {
     const { sql } = await access(request, true);
@@ -50,6 +50,10 @@ export async function POST(request: Request) {
         return json(await configureMarketing(sql,data));
       case "recordBroadcast":
         return json(await recordBroadcast(sql, data));
+      case "recordReport":
+        return json(await recordReport(sql, data));
+      case "syncRejections":
+        return json(await syncRejections(sql, data));
       case "selection":
       case "sampleMail":
         return json(await selection(sql, data));
@@ -74,6 +78,7 @@ export async function POST(request: Request) {
       case "launch":
       case "pause":
       case "resume":
+        if (data.action!=="pause") await refreshPermissions(sql, data.id);
         return json(await manage(sql, data));
       default:
         throw new DirectoryError("Acción desconocida.");

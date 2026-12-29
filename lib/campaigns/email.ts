@@ -159,7 +159,7 @@ export async function previewMail(
   const rendered = renderLetter(design, clean(name, 70) || "Andrea");
   const slot = await sql.begin(async tx => {
     if ((await tx`SELECT 1 FROM crm_suppressions WHERE target=${hash("email/" + to)}`).length)
-      throw new DirectoryError("Ese correo está dado de baja. Elige otro destino de prueba.");
+      throw new DirectoryError("Ese correo tiene una baja o un rebote permanente. Elige otro destino de prueba.");
     return claim(tx, true);
   });
   if (slot instanceof MailWait)

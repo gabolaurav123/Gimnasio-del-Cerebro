@@ -611,4 +611,8 @@
 .followUp > div { display: grid; gap: 3px; }
 .external { margin: 4px 0; background: #eefaf7; border-color: #c6e8e1; }
 .external a { display: inline-flex; align-items: center; gap: 4px; }
+.delivery { display: grid; width: 100%; gap: 8px 18px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); border-block: 1px solid #c6e8e1; padding-block: 12px; }
+.delivery span { display: grid; font-size: 13px; }
+.delivery b { color: #0a5749; font-size: 22px; font-variant-numeric: tabular-nums; }
+.delivery small { grid-column: 1 / -1; color: #395e60; }
 .root .warning { color: #923e12; background: #fff5e4; border-radius: 10px; padding: 12px; }

@@ -45,6 +45,11 @@ type Job = {
   skipped: number;
   broadcast_id?: string | null;
   submitted?: number;
+  report_at?: string | null;
+  report_delivered?: number | null;
+  bounced: number;
+  permanent: number;
+  transient: number;
   prepared_count?: number;
 };
 type Template = { name: string; language: string; preview: string; personal: boolean };
@@ -232,10 +237,13 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
     setFilter("");
     setQuery("");
   }
-  function openHistory(j: Job) {
+  function openHistory(j: Job, onlyBounced=false) {
     void perform(async()=>{
-      const entries = await request<{person:string|null;status:string}[]>("campaigns?view=recipients&id="+encodeURIComponent(j.id));
-      openGroup(j.spec.title, new Map(entries.filter(r=>r.person).map(r=>[r.person!,deliveryLabels[r.status] || "Revisar"])));
+      const entries = await request<{person:string|null;status:string;bounce_kind?:string}[]>("campaigns?view=recipients&id="+encodeURIComponent(j.id));
+      const visible=entries.filter(r=>r.person && (!onlyBounced || r.bounce_kind));
+      openGroup((onlyBounced?"Rebotes · ":"")+j.spec.title, new Map(visible.map(r=>[r.person!,
+        r.bounce_kind==="permanent" ? "Rebote permanente" : r.bounce_kind==="transient" ? "Rebote temporal" :
+        r.bounce_kind ? "Rebote por verificar" : deliveryLabels[r.status] || "Revisar"])));
     });
   }
   function sendSample() {
@@ -395,6 +403,7 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
   }
   const { people } = data;
   const jobs = data.jobs.filter((j) => j.spec.channel === channel);
+  const latest = isEmail && jobs.find(j=>j.broadcast_id && j.status==="done");
   const segment = people.filter(
     (p) =>
       (!spec.country || spec.country === p.country) &&
@@ -429,7 +438,7 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
     (p) =>
       (!group || group.members.has(p.id)) &&
       (!filter || state(p, channel) === filter) &&
-      [p.name, p.phone, p.email, p.country, p.channels, p.tags]
+      [p.name, p.phone, p.email, p.country, p.channels, p.tags, group?.members.get(p.id)]
         .join(" ")
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
@@ -570,6 +579,16 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
               </button>
             ))}
           </div>
+          {latest && tab==="compose" && <div className={c.followUp}>
+            <div>
+              <b>{latest.spec.title}</b>
+              <span>{fmt(latest.submitted||0)} destinatarios del CRM
+                {latest.report_at && latest.report_delivered!=null &&
+                  " · "+fmt(latest.report_delivered)+" entregas confirmadas · "+fmt(latest.bounced)+" rebotes · Informe del "+date(latest.report_at)}
+              </span>
+            </div>
+            <button disabled={busy} onClick={()=>go("history")}><History/> Ver historial</button>
+          </div>}
           {isEmail && data.confirmations && <div className={c.followUp}>
             <div><b>GDC Celebration · Confirmaciones de inscripción</b>
               <span>{fmt(data.confirmations.total)} inscripciones · {fmt(data.confirmations.accepted)} correos aceptados · {fmt(data.confirmations.pending)} pendientes · {fmt(data.confirmations.skipped)} omitidos
@@ -1062,7 +1081,15 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                     {j.status==="assembling" && <p>{fmt(j.prepared_count||0)} de {fmt(j.total)} contactos preparados en Resend</p>}
                     {j.broadcast_id ? <div className={c.external}>
                       <strong>{j.status==="done"?fmt(j.submitted||0)+" incluidos · "+fmt(j.skipped)+" omitidos":"Resultado por confirmar"} · Resend Broadcasts</strong>
-                      <a href={"https://resend.com/broadcasts/"+j.broadcast_id} target="_blank" rel="noreferrer">Ver entregas y rebotes <ArrowUpRight /></a>
+                      <a href={"https://resend.com/broadcasts/"+j.broadcast_id} target="_blank" rel="noreferrer">Informe en Resend <ArrowUpRight /></a>
+                      {j.report_at && j.report_delivered!=null && <div className={c.delivery}>
+                        <span><b>{fmt(j.report_delivered)}</b> entregas confirmadas</span>
+                        <span><b>{fmt(j.bounced)}</b> rebotes</span>
+                        <span><b>{fmt(Math.max(0,(j.submitted||0)-j.bounced-j.report_delivered))}</b> sin confirmar</span>
+                        <small>Entregas verificadas el {date(j.report_at)}. Las cifras pueden cambiar en Resend.</small>
+                      </div>}
+                      {j.bounced>0 && <span>{fmt(j.permanent)} rebotes permanentes · {fmt(j.transient)} temporales
+                        {j.bounced>j.permanent+j.transient && " · "+fmt(j.bounced-j.permanent-j.transient)+" por revisar"}. Se excluyen las direcciones con rebote permanente.</span>}
                     </div> : j.status !== "draft" && (
                       <>
                         <progress value={j.total - j.pending - j.uncertain} max={j.total || 1} />
@@ -1086,6 +1113,14 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                   </div>
                   <div className={s.actions}>
                     {isEmail && j.total>0 && <button onClick={()=>openHistory(j)}><UsersRound/> Ver destinatarios</button>}
+                    {isEmail && j.bounced>0 && <button onClick={()=>openHistory(j,true)}>Ver rebotes ({fmt(j.bounced)})</button>}
+                    {isEmail && j.broadcast_id && j.status==="done" && data.marketing?.ready &&
+                      <button disabled={busy} onClick={()=>void perform(async()=>{
+                        if(!window.confirm("¿Actualizar las bajas y los rebotes de Resend? Las direcciones con rebote permanente quedarán excluidas de las campañas."))return;
+                        const result=await post<{bounces:number}>({action:"syncRejections",id:j.id,confirm:true});
+                        await load();
+                        setNotice("Bajas actualizadas. "+fmt(result.bounces)+" rebotes registrados.");
+                      })}><RefreshCw/> Actualizar bajas y rebotes</button>}
                     <button onClick={() => compose(j)}>{j.status === "draft" ? "Editar" : "Duplicar"}</button>
                     {["running", "paused","assembling"].includes(j.status) && (
                       <button
@@ -1128,6 +1163,7 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
               {group && <div className={c.followUp}>
                 <span>{fmt(list.length)} fichas del CRM · Datos y permisos actuales</span>
                 <button onClick={()=>go("compose")}><ArrowLeft/> Volver al correo</button>
+                <button onClick={()=>go("history")}>Historial</button>
                 <button onClick={()=>go("people")}>Todos los contactos</button>
               </div>}
               <p>
@@ -1163,7 +1199,7 @@ export default function CampaignPanel({ channel }: { channel: Channel }) {
                       "Sin permiso",
                       "Compartido",
                       "Sin dato",
-                      ...(!isEmail ? ["Revisar número"] : []),
+                      ...(!isEmail ? ["Revisar número"] : ["Rebote permanente"]),
                     ].map((f) => (
                       <option key={f}>{f}</option>
                     ))}

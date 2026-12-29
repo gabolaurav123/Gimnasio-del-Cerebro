@@ -110,8 +110,49 @@ export async function selection(sql: DB, data: Record<string, unknown>) {
 }
 
 export async function recipientLog(sql: DB, id: string) {
-  const rows = await sql`SELECT person, status FROM crm_outbox WHERE campaign=${id}`;
+  const rows = await sql`SELECT person, status, bounce_kind FROM crm_outbox WHERE campaign=${id}`;
   return rows;
+}
+
+const reportSchema = z.object({
+  id:z.string().min(1).max(128), broadcastId:z.uuid(), confirm:z.literal(true),
+  observedAt:z.iso.datetime(), delivered:z.number().int().nonnegative().optional(),
+  bounces:z.array(z.object({target:z.string().regex(/^[a-f0-9]{64}$/),kind:z.enum(["permanent","transient","undetermined"])})).max(5000),
+});
+
+// Attach evidence only to addresses in the original submission, including when the CRM address was edited later.
+export async function recordReport(sql:DB, input:unknown) {
+  const parsed=reportSchema.safeParse(input);
+  if(!parsed.success || Date.parse(parsed.data.observedAt)>Date.now())
+    throw new DirectoryError("Comprueba los datos del informe.");
+  const {id,broadcastId,bounces,delivered,observedAt}=parsed.data;
+  return sql.begin(async tx=>{
+    const [job]=await tx`SELECT id,report_at,updated FROM crm_campaigns WHERE id=${id} AND status='done'
+      AND broadcast_id=${broadcastId} AND spec::jsonb->>'channel'='email' FOR UPDATE`;
+    const observed=Date.parse(observedAt);
+    if(!job || observed<new Date(job.report_at||job.updated).getTime())
+      throw new DirectoryError("Revisa la fecha y el identificador del envío.");
+    const reports=await tx`SELECT target,bounce_kind FROM crm_outbox WHERE campaign=${id} AND status='submitted'`;
+    const known=new Set(reports.map(r=>r.target));
+    const faults=new Set(reports.filter(r=>r.bounce_kind).map(r=>r.target));
+    if(new Set(bounces.map(r=>r.target)).size!==bounces.length || bounces.some(r=>!known.has(r.target)))
+      throw new DirectoryError("Los rebotes no coinciden con los destinatarios originales.");
+    for(const r of bounces) faults.add(r.target);
+    if(delivered!==undefined && delivered+faults.size>known.size) throw new DirectoryError("Revisa el total de entregas.");
+    for(const kind of ["permanent","transient","undetermined"] as const) {
+      const targets=bounces.filter(r=>r.kind===kind).map(r=>r.target);
+      if(!targets.length)continue;
+      await tx`UPDATE crm_outbox SET bounce_kind=${kind}
+        WHERE campaign=${id} AND status='submitted' AND target IN ${tx(targets)}
+        AND (bounce_kind IS NULL OR bounce_kind='undetermined' OR ${kind}='permanent')`;
+      if(kind==="permanent") {
+        const rows=targets.map(target=>({target,channel:"email",reason:"Rebote permanente"}));
+        await tx`INSERT INTO crm_suppressions ${tx(rows,"target","channel","reason")} ON CONFLICT DO NOTHING`;
+      }
+    }
+    if(delivered!==undefined) await tx`UPDATE crm_campaigns SET report_at=${observedAt}::timestamptz,report_delivered=${delivered} WHERE id=${id}`;
+    return {bounces:faults.size,delivered};
+  });
 }
 
 // Reconcile past campaigns without ever putting these addresses in the send queue.
@@ -183,6 +224,9 @@ async function checkProvider(sql: DB, spec: Spec) {
 export async function campaigns(sql: DB) {
   const result = await sql`SELECT c.*,count(o.id)::int AS total,
     count(*) FILTER(WHERE o.status='submitted')::int AS submitted,
+    count(o.bounce_kind)::int AS bounced,
+    count(*) FILTER(WHERE o.bounce_kind='permanent')::int AS permanent,
+    count(*) FILTER(WHERE o.bounce_kind='transient')::int AS transient,
     count(*) FILTER(WHERE o.status='accepted')::int AS accepted,
     count(*) FILTER(WHERE o.status='pending')::int AS pending,
     count(*) FILTER(WHERE o.status='skipped')::int AS skipped,

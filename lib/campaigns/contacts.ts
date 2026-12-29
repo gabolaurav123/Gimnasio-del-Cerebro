@@ -97,6 +97,9 @@ export async function init(sql: DB) {
           await tx`CREATE INDEX IF NOT EXISTS crm_outbox_queue ON crm_outbox(campaign,status)`;
           await tx`ALTER TABLE crm_campaigns ADD COLUMN IF NOT EXISTS resume_after timestamptz`;
           await tx`ALTER TABLE crm_campaigns ADD COLUMN IF NOT EXISTS broadcast_id text`;
+          await tx`ALTER TABLE crm_campaigns ADD COLUMN IF NOT EXISTS report_at timestamptz`;
+          await tx`ALTER TABLE crm_campaigns ADD COLUMN IF NOT EXISTS report_delivered int`;
+          await tx`ALTER TABLE crm_outbox ADD COLUMN IF NOT EXISTS bounce_kind text`;
           await tx`ALTER TABLE crm_campaigns ADD COLUMN IF NOT EXISTS prepared_count int NOT NULL DEFAULT 0`;
           await tx`ALTER TABLE crm_campaigns ADD COLUMN IF NOT EXISTS lease_until timestamptz`;
           await tx`CREATE UNIQUE INDEX IF NOT EXISTS crm_broadcast_once ON crm_campaigns(broadcast_id) WHERE broadcast_id IS NOT NULL`;
@@ -146,7 +149,7 @@ export async function audience(sql: DB | Tx) {
   const permissions = new Map(
     (await sql`SELECT * FROM crm_consents`).map((r) => [r.person + "/" + r.channel, r.target]),
   );
-  const blocks = new Set((await sql`SELECT target FROM crm_suppressions`).map((r) => r.target));
+  const blocks = new Map((await sql`SELECT target,reason FROM crm_suppressions`).map((r) => [r.target,r.reason]));
   const counts = new Map<string, number>();
   const emailNames = new Map<string, Set<string>>(),
     allowed = new Map<string, number>();
@@ -167,7 +170,7 @@ export async function audience(sql: DB | Tx) {
       const to = p[c],
         key = fingerprint(c, to);
       if (!to) return c === "whatsapp" && p.phone ? "Revisar número" : "Sin dato";
-      if (blocks.has(key)) return "Baja";
+      if (blocks.has(key)) return blocks.get(key)==="Rebote permanente" ? "Rebote permanente" : "Baja";
       if (
         (counts.get(c === "whatsapp" ? phoneIdentity(to) : to) || 0) > 1 &&
         !(
@@ -199,7 +202,7 @@ export async function permission(sql: DB, data: Record<string, unknown>) {
       await tx`INSERT INTO crm_suppressions(target,channel,reason) VALUES(${key},${c},'Baja en panel') ON CONFLICT DO NOTHING`;
     } else if (data.mode === "grant" && note.length >= 6) {
       if ((await tx`SELECT 1 FROM crm_suppressions WHERE target=${key}`).length)
-        throw new DirectoryError("El destino está dado de baja.");
+        throw new DirectoryError("El destino está bloqueado por una baja o un rebote permanente.");
       await tx`INSERT INTO crm_consents(person,channel,target,evidence) VALUES(${row.id},${c},${key},${note})
         ON CONFLICT(person,channel) DO UPDATE SET target=excluded.target,evidence=excluded.evidence,added=now()`;
     } else throw new DirectoryError("Indica cómo y cuándo se autorizó el canal.");
