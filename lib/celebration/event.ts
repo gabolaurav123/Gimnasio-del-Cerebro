@@ -44,7 +44,7 @@ export const program = [
   [4, "Marisa Cardozo · Bienvenida y respiración consciente"],
   [11, "Soay · Meditación budista"],
   [20, "Dharmapa · Experiencia sonora"],
-  [28, "Kike y Enrique · Homenaje al legado Schmedling"],
+  [28, "Enrique y Ricardo · Homenaje al legado Schmedling"],
   [42, "Primer sorteo"],
   [46, "Krishna · Conexión con la esencia"],
   [53, "Barbs Pereyra · Música y canto"],

@@ -8,7 +8,7 @@ export const guests = [
   ],
   [
     "schmedling",
-    "Kike y Enrique Schmedling",
+    "Enrique y Ricardo Schmedling",
     "Colombia",
     "Difusores del legado filosófico Schmedling.",
     "Filosofía de vida y un homenaje al legado Schmedling.",
