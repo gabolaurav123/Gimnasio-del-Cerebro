@@ -181,6 +181,36 @@ test(
       assert.equal(accepted.length, 1);
       assert.equal((await contacts.audience(sql)).find((p) => p.email === blocked).mailState, "Baja");
       assert.equal((await sql`SELECT * FROM gdc_event_messages WHERE status='skipped'`).length, 1);
+
+      // Contacts from the import must only appear once they submit the form.
+      const source = "preexisting@example.org";
+      await sql`INSERT INTO crm_directory(id,name,email,channels,stage,phone,country,notes)
+        VALUES('old','Nombre anterior',${source},'Zoho','Cliente','','',''),('other','Otra persona','other@example.org','Zoho','Nuevo','','','')`;
+      const submitted = db.parseRegistration({
+        ...data,
+        email: source,
+        name: "Nombre del formulario",
+        source: "redes",
+      });
+      await db.register(sql, submitted, now, async () => "Existente");
+      await db.register(sql, submitted, now);
+      const rows = await db.listRegistrations(sql);
+      assert.equal(rows.length, 3);
+      assert.equal(rows.find((r) => r.email === blocked).messages.email, "skipped");
+      assert.equal(rows.find((r) => r.email === fakeEmail).messages.email, "accepted");
+      const prior = rows.find((r) => r.email === source);
+      assert.equal(prior.person, "old");
+      assert.equal(prior.name, submitted.name);
+      assert.equal(prior.stage, "Cliente");
+      assert.equal(prior.source, "redes");
+      assert.equal(prior.account_mode, "Existente");
+      assert.equal(prior.messages.email, "pending");
+      assert.equal(prior.remind, false);
+      assert.equal(prior.news, false);
+      await sql`DELETE FROM gdc_event_messages WHERE registration=${prior.id}`;
+      assert.equal((await db.listRegistrations(sql)).length, 3);
+      await sql`UPDATE gdc_registrations SET event='other' WHERE id=${prior.id}`;
+      assert.equal((await db.listRegistrations(sql)).length, 2);
     } finally {
       await sql`DROP SCHEMA IF EXISTS ${sql(schema)} CASCADE`;
       await sql.end();

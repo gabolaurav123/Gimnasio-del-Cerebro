@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { ArrowUpRight, BookOpen, Bot, BrainCircuit, Calculator, CalendarDays, CalendarClock, ChevronRight, Link2, ContactRound, Mail, Megaphone, CreditCard, FileText, Gauge, Handshake, ImageIcon, LogOut, Menu, MessageCircleMore, MessageSquareQuote, Search, Settings2, ShoppingBag, UserRoundCheck, UsersRound, X, PackageOpen, ChartNoAxesCombined, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, BookOpen, Bot, BrainCircuit, Calculator, CalendarDays, CalendarClock, ChevronRight, Link2, ContactRound, ClipboardList, Mail, Megaphone, CreditCard, FileText, Gauge, Handshake, ImageIcon, LogOut, Menu, MessageCircleMore, MessageSquareQuote, Search, Settings2, ShoppingBag, UserRoundCheck, UsersRound, X, PackageOpen, ChartNoAxesCombined, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { AdminRole } from "../../db/repository";
 
@@ -15,6 +15,7 @@ const groups: [string, Section[]][] = [
     ["/admin", "Inicio", Gauge, [...sales, "EDITOR"], "dashboard resumen"],
     ["/admin/agenda", "Citas y disponibilidad", CalendarClock, sales, "agenda turnos horarios"],
     ["/admin/crm", "CRM · Contactos", ContactRound, sales, "leads seguimiento crm"],
+    ["/admin/crm/inscritos", "Inscritos al formulario", ClipboardList, sales, "celebration crm registro formulario inscripciones 2027"],
     ["/admin/mailing", "Mailing", Mail, owner, "campañas de correo email resend diseño bajas listas"],
     ["/admin/campanas", "Campañas de WhatsApp", Megaphone, owner, "plantillas marketing whatsapp meta zoho importar"],
     ["/admin/meta", "Conectar con Meta", Link2, owner, "api whatsapp facebook instagram leads"],
@@ -53,8 +54,8 @@ export function AdminShell({ children, user }: { children: React.ReactNode; user
   const [search, setSearch] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const sections = groups.map(([name, items]) => ({ name, items: items.filter((item) => item[3].includes(user.role)) })).filter(group => group.items.length);
-  const active = (href: string) => path === href || (href !== "/admin" && path.startsWith(href + "/"));
   const items = sections.flatMap(s => s.items);
+  const active = (href: string) => path === href || (href !== "/admin" && path.startsWith(href + "/") && !items.some(([slug]) => path === slug));
   const current = items.find(([slug]) => active(slug))?.[1] ?? "Panel";
   const matches = items.filter(([, label, , , keywords]) => normalize(label + " " + (keywords ?? "")).includes(normalize(search.trim())));
   useEffect(() => {

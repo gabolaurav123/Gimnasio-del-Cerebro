@@ -4,86 +4,9 @@ import { ArrowUpRight, Download, RefreshCw, Save } from "lucide-react";
 import { base, relationships, tag, watch } from "../../../lib/celebration/event";
 import type { Settings } from "../../../lib/celebration/store";
 import s from "./panel.module.css";
-type Person = {
-  id: string;
-  name: string;
-  email: string;
-  phone: string;
-  country: string;
-  relationship: string;
-  account_mode: string;
-  news: boolean;
-  remind: boolean;
-  created: string;
-  source: string;
-  campaign: string;
-  medium: string;
-  messages: Record<string, string>;
-};
+import { type Person, download, date, label } from "./registrations";
 type Dashboard = { settings: Settings; rows: Person[]; mail: boolean; whatsapp: boolean };
-const statuses: Record<string, string> = {
-  accepted: "Aceptado",
-  processing: "Procesando",
-  pending: "Pendiente",
-  unknown: "Por revisar",
-  failed: "Rechazado",
-  skipped: "Excluido",
-  expired: "Vencido",
-};
 const endpoint = "/api/admin/celebration2027";
-const label = (r: Person, k: string) => statuses[r.messages[k]] || "—";
-const date = (r: Person) =>
-  new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeStyle: "short" }).format(new Date(r.created));
-function download(list: Person[]) {
-  const lines = [
-    [
-      "Fecha",
-      "Nombre",
-      "Correo",
-      "WhatsApp",
-      "País",
-      "Relación",
-      "Cuenta",
-      "Novedades solicitadas",
-      "Recordatorios solicitados",
-      "Correo de acceso",
-      "Aviso previo",
-      "Al inicio",
-      "Origen",
-      "Medio",
-      "Campaña",
-      "Etiqueta",
-    ],
-    ...list.map((r) => [
-      date(r),
-      r.name,
-      r.email,
-      r.phone,
-      r.country,
-      r.relationship,
-      r.account_mode || "Anterior",
-      r.news ? "Sí" : "No",
-      r.remind ? "Sí" : "No",
-      label(r, "email"),
-      label(r, "before"),
-      label(r, "live"),
-      r.source,
-      r.medium,
-      r.campaign,
-      tag,
-    ]),
-  ];
-  const file = lines
-    .map((row) =>
-      row.map((v) => '"' + (/^[=+@-]/.test(v) ? "'" : "") + v.replaceAll('"', '""') + '"').join(";"),
-    )
-    .join("\r\n");
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob(["\uFEFF" + file], { type: "text/csv;charset=utf-8" }));
-  a.download = "GDC-Celebration-inscripciones.csv";
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
-}
 export default function Panel() {
   const [data, setData] = useState<Dashboard | null>(null);
   const [message, notify] = useState(""),
@@ -238,7 +161,7 @@ export default function Panel() {
           Inscripciones · {visible.length} de {rows.length}
         </h2>
         <p>
-          En <a href="/admin/crm">CRM</a>, buscá el origen GDC Celebration. En{" "}
+          Abrí <a href="/admin/crm/inscritos">Inscritos al formulario en el CRM</a> para ver los datos y el estado del correo. En{" "}
           <a href="/admin/mailing">Mailing</a> usá la etiqueta {tag} o «Interés GDC 2027». Los permisos para
           novedades son independientes de la inscripción.
         </p>

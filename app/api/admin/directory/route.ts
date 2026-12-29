@@ -8,7 +8,8 @@ export async function GET(request:Request) {
   try {
     const {sql,admin}=await access(request);
     await prepare(sql);
-    const more=await syncWebsite(sql);
+    const target=new URL(request.url).searchParams.get("id") || "";
+    const more=!target && await syncWebsite(sql);
     const page=Math.max(0,Math.min(Number.parseInt(new URL(request.url).searchParams.get("page")||"0",10)||0,1000));
     const rows=await sql`SELECT id,name,email,phone,country,notes,stage,channels,revision,updated,
       COALESCE((SELECT string_agg(concat_ws(' · ', NULLIF(r.account_mode,''),r.relationship,
@@ -16,6 +17,7 @@ export async function GET(request:Request) {
         CASE WHEN r.news THEN 'Novedades por correo' ELSE 'Sin novedades' END,
         NULLIF(r.source,''),NULLIF(r.medium,''),NULLIF(r.campaign,'')),' | ')
         FROM gdc_registrations r WHERE r.person=d.id AND r.event=${eventId}),'') AS celebration FROM crm_directory d
+      WHERE (${!target} OR d.id=${target})
       ORDER BY created DESC,id LIMIT 501 OFFSET ${page*500}`;
     return json({rows:rows.slice(0,500),next:rows.length>500,more,admin});
   } catch(error) { return failure(error); }

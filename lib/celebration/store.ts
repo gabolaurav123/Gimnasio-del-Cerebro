@@ -189,3 +189,20 @@ export async function register(
     }
   });
 }
+
+/** One row per form submission, even if the CRM already knew the address or a notification is missing. */
+export async function listRegistrations(sql: DB) {
+  return sql`SELECT r.id,r.person,r.name,r.email,r.country,r.phone,r.relationship,r.account_mode,
+    r.news,r.remind,r.created,r.source,r.medium,r.campaign,d.stage,
+    COALESCE((SELECT jsonb_object_agg(m.kind,m.status) FROM gdc_event_messages m
+      WHERE m.registration=r.id),'{}'::jsonb) AS messages
+    FROM gdc_registrations r JOIN crm_directory d ON d.id=r.person
+    WHERE r.event=${eventId} ORDER BY r.created DESC,r.id`;
+}
+
+export async function registrationTotal() {
+  const sql = await database();
+  await prepare(sql);
+  const [row] = await sql`SELECT count(*)::int AS total FROM gdc_registrations WHERE event=${eventId}`;
+  return row.total as number;
+}
