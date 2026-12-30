@@ -20,12 +20,12 @@ import {
   X,
 } from "lucide-react";
 import { base, title } from "../../../../lib/celebration/event";
-import { date, download, label, type Person } from "../../celebration2027/registrations";
+import { date, download, label, mailLabel, mailStatus, type Person } from "../../celebration2027/registrations";
 import { request, errorMessage } from "../../tools/request";
 import { CrmNav } from "../CrmNav";
 import s from "../crm.module.css";
 
-type Result = { rows: Person[]; ready: boolean; admin: boolean };
+type Result = { rows: Person[]; ready: boolean; admin: boolean; open: boolean };
 const size = 25;
 const formUrl = base + "/inscripcion";
 const groups = [
@@ -37,12 +37,12 @@ const groups = [
 type Group = (typeof groups)[number][0];
 const fold = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 function group(r: Person): Group {
-  if (r.messages.email === "accepted") return "accepted";
-  if (["pending", "processing"].includes(r.messages.email)) return "waiting";
+  if (mailStatus(r) === "accepted") return "accepted";
+  if (["pending", "processing"].includes(mailStatus(r))) return "waiting";
   return "review";
 }
 function statuses(r: Person) {
-  switch (r.messages.email) {
+  switch (mailStatus(r)) {
     case "accepted":
       return "Resend aceptó el correo. La entrega en el buzón se comprueba en Resend.";
     case "processing":
@@ -60,9 +60,24 @@ function statuses(r: Person) {
   }
 }
 
-function PersonRow({ r }: { r: Person }) {
+function PersonRow({ r, canSend, reload }: { r: Person; canSend: boolean; reload: () => void }) {
   const [open, setOpen] = useState(false);
+  const [working, busy] = useState(false);
+  const [notice, setNotice] = useState("");
   const phone = r.phone.replace(/\D/g, "");
+  async function sendCopy() {
+    if (working || !window.confirm("¿Reenviar los enlaces de Zoom y YouTube solo a " + r.email + "? Se usará un correo del cupo disponible.")) return;
+    busy(true);
+    setNotice("");
+    try {
+      await request("directory/inscritos", "POST", { registration: r.id, confirm: true });
+      reload();
+    } catch (e) {
+      setNotice(errorMessage(e));
+    } finally {
+      busy(false);
+    }
+  }
   return (
     <li className={s.entry}>
       <button
@@ -90,7 +105,7 @@ function PersonRow({ r }: { r: Person }) {
         </span>
         <span className={s.when}>{date(r)}</span>
         <span className={s.badge} data-group={group(r)}>
-          {r.messages.email ? label(r, "email") : "Sin registro"}
+          {mailStatus(r) ? label(r, "email") : "Sin registro"}
         </span>
         <ChevronDown aria-hidden="true" className={s.expand} />
       </button>
@@ -141,7 +156,24 @@ function PersonRow({ r }: { r: Person }) {
           <strong>Correo de confirmación. </strong>
           {statuses(r)}
         </p>
+        {r.mail_history?.map((item, i) => (
+          <p key={item.updated + i}>
+            <strong>{!item.by ? "Confirmación" : item.by === "admin" ? "Reenvío del equipo" : "Reenvío solicitado"}</strong>
+            {" · "}{new Date(item.updated).toLocaleString("es-AR")} · {mailLabel(item.status)}
+            {item.links && " · " + item.links}
+            {item.provider && (
+              <> · <a href={"https://resend.com/emails/" + encodeURIComponent(item.provider)} target="_blank" rel="noreferrer">Ver entrega en Resend ↗</a></>
+            )}
+          </p>
+        ))}
+        {notice && <p role="alert">{notice}</p>}
+        {r.mail_history?.[0]?.by && group(r) === "waiting" && <p role="status">Reenvío en cola. El estado se actualizará en esta ficha.</p>}
         <div className={s.actions}>
+          {canSend && mailStatus(r) !== "skipped" && (
+            <button type="button" disabled={working || group(r) === "waiting"} onClick={sendCopy}>
+              <MailCheck /> {working ? "Solicitando…" : "Reenviar enlaces"}
+            </button>
+          )}
           <a href={"/admin/crm?contacto=" + encodeURIComponent(r.person)} className={s.primary}>
             Ver ficha del CRM <ArrowUpRight />
           </a>
@@ -202,7 +234,7 @@ export default function Registrations() {
     const poll = () => {
       if (!document.hidden) void load();
     };
-    const timer = setInterval(poll, 60000);
+    const timer = setInterval(poll, 30000);
     document.addEventListener("visibilitychange", poll);
     return () => {
       disposed = true;
@@ -429,7 +461,7 @@ export default function Registrations() {
           </div>
           <ul className={s.list}>
             {visible.slice(current * size, (current + 1) * size).map((r) => (
-              <PersonRow key={r.id} r={r} />
+              <PersonRow key={r.id} r={r} canSend={!!data?.admin && data.ready && data.open} reload={() => refresh(n => n + 1)} />
             ))}
           </ul>
           {!error && data && !visible.length && (

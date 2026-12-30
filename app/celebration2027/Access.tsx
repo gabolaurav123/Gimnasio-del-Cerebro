@@ -6,6 +6,7 @@ import { cookies } from "next/headers";
 import { getMedia, participantMeeting } from "../../lib/celebration/store";
 import { Brand, Footer, Star } from "./Shell";
 import { AccessTools } from "./Experience";
+import { end } from "../../lib/celebration/event";
 import s from "./event.module.css";
 export async function Access({ thanks = false }: { thanks?: boolean }) {
   const now = new Date().getTime();
@@ -15,8 +16,9 @@ export async function Access({ thanks = false }: { thanks?: boolean }) {
   const zoom = (profile || receipt)
     ? await database().then(sql => participantMeeting(sql, profile?.email || "", receipt, now)).catch(() => "")
     : "";
+  const confirmed = thanks && !!zoom;
   const mailReady =
-    thanks &&
+    confirmed &&
     (await database()
       .then(mailStatus)
       .then((s) => s.ready)
@@ -26,10 +28,10 @@ export async function Access({ thanks = false }: { thanks?: boolean }) {
       <div className={s.access}>
         <Brand />
         <section>
-          {thanks ? <CheckCircle2 size={48} strokeWidth={1.4} /> : <Star />}
+          {confirmed ? <CheckCircle2 size={48} strokeWidth={1.4} /> : <Star />}
           <span className={s.kicker}>GDC Celebration 2026–2027</span>
           <h1>
-            {thanks ? (
+            {confirmed ? (
               <>
                 ¡Ya sos parte de <i>nuestra celebración!</i>
               </>
@@ -39,9 +41,10 @@ export async function Access({ thanks = false }: { thanks?: boolean }) {
               </>
             )}
           </h1>
-          {thanks && <p>Tu participación gratuita está confirmada.</p>}
-          <AccessTools video={video} zoom={zoom} initial={now} thanks={thanks} />
-          {thanks && (
+          {confirmed && <p>Tu participación gratuita está confirmada. Guardá tus accesos ahora.</p>}
+          {thanks && !confirmed && now < end && <p>Para ver tu acceso personal a Zoom, iniciá sesión o pedí los enlaces con el correo de tu inscripción.</p>}
+          <AccessTools video={video} zoom={zoom} initial={now} thanks={confirmed} />
+          {confirmed && (
             <div className={s.next}>
               {profile ? (
                 <>

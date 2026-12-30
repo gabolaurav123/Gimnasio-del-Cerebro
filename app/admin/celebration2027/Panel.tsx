@@ -4,7 +4,7 @@ import { ArrowUpRight, Download, RefreshCw, Save } from "lucide-react";
 import { base, relationships, tag, watch } from "../../../lib/celebration/event";
 import type { Settings } from "../../../lib/celebration/store";
 import s from "./panel.module.css";
-import { type Person, download, date, label } from "./registrations";
+import { type Person, download, date, label, mailStatus } from "./registrations";
 type Dashboard = { settings: Settings; rows: Person[]; mail: boolean; whatsapp: boolean };
 const endpoint = "/api/admin/celebration2027";
 export default function Panel() {
@@ -77,7 +77,7 @@ export default function Panel() {
           ["Exalumnos", rows.filter((r) => r.relationship === relationships[1]).length],
           ["Solicitaron novedades", rows.filter((r) => r.news).length],
           ["Avisos por WhatsApp", rows.filter((r) => r.remind).length],
-          ["Correos pendientes", rows.filter((r) => r.messages.email === "pending").length],
+          ["Correos pendientes", rows.filter((r) => mailStatus(r) === "pending").length],
         ].map(([k, n]) => (
           <div key={k}>
             <strong>{n}</strong>

@@ -27,8 +27,7 @@ export async function Registration({ now, direct = false }: { now: number; direc
               Inscripción <i>gratuita</i>
             </Heading>
             <p>
-              Inscribite para recibir los enlaces de YouTube y Zoom. Cuando termines, guardá el acceso
-              y agregá la fecha a tu calendario.
+              Confirmá tu participación para ver los enlaces de YouTube y Zoom en pantalla y recibirlos por correo.
             </p>
             <div className={s.details}>
               <span>
@@ -41,6 +40,9 @@ export async function Registration({ now, direct = false }: { now: number; direc
               </span>
               <span>12:00 Colombia · 14:00 Argentina</span>
             </div>
+            <a className={s.returnAccess} href="/celebration2027/acceso">
+              ¿Ya te inscribiste? Ver o recuperar los enlaces <ArrowUpRight size={16} />
+            </a>
             {!direct && (
               <a className={s.formLink} href="/celebration2027/inscripcion">
                 Abrir solo el formulario <ArrowUpRight size={15} />

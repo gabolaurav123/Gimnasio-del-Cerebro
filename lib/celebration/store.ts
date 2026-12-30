@@ -71,6 +71,10 @@ export async function prepare(sql: DB) {
       registration text REFERENCES gdc_registrations(id) ON DELETE CASCADE, kind text NOT NULL,
       due timestamptz NOT NULL, expires timestamptz NOT NULL, status text NOT NULL DEFAULT 'pending',
       updated timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(registration,kind))`;
+          await tx`ALTER TABLE gdc_event_messages
+            ADD COLUMN IF NOT EXISTS provider_id text,
+            ADD COLUMN IF NOT EXISTS sent_links text,
+            ADD COLUMN IF NOT EXISTS requested_by text`;
           await tx`CREATE INDEX IF NOT EXISTS gdc_due ON gdc_event_messages(due) WHERE status='pending'`;
         })
         .catch((e) => {
@@ -202,10 +206,43 @@ export async function register(
   });
 }
 
+// Recovery never enrolls an address, changes consent or issues a session/receipt.
+// Keep the original confirmation intact. Each explicitly requested copy gets
+// its own idempotency key and remains visible if the provider returns an error.
+export async function requestLinks(sql: DB, target: { email: string } | { registration: string }, now = Date.now()):
+  Promise<"absent" | "blocked" | "unavailable" | "pending" | "recent" | "limit" | "queued"> {
+  if (now >= end) throw new DirectoryError("Este encuentro ya finalizó.", 410);
+  await prepare(sql);
+  const admin = "registration" in target;
+  return sql.begin(async (tx) => {
+    const [r] = await tx`SELECT r.id,r.email FROM gdc_registrations r
+      WHERE r.event=${eventId} AND ${admin ? tx`r.id=${target.registration}` : tx`r.email=${target.email.trim().toLowerCase()}`}
+      FOR UPDATE OF r`;
+    if (!r) return "absent";
+    const [blocked] = await tx`SELECT 1 FROM crm_suppressions WHERE target=${fingerprint("email",r.email)}`;
+    if (blocked) return "blocked";
+    const [links] = await tx`SELECT settings FROM gdc_event_settings WHERE event=${eventId}`;
+    if (!links?.settings.video || !meetingLink(links.settings.zoom)) return "unavailable";
+    const history = await tx`SELECT kind,status,updated,requested_by FROM gdc_event_messages
+      WHERE registration=${r.id} AND (kind='email' OR kind LIKE 'email-copy-%') FOR UPDATE`;
+    if (history.some(m => m.status === "pending" || m.status === "processing")) return "pending";
+    if (history.some(m => now - new Date(m.updated).getTime() < 120000)) return "recent";
+    const copies = history.filter(m => m.kind !== "email");
+    const by = admin ? "admin" : "participant";
+    if (copies.filter(m => m.requested_by === by).length >= 2) return "limit";
+    await tx`INSERT INTO gdc_event_messages(registration,kind,due,expires,requested_by)
+      VALUES(${r.id},${"email-copy-" + (copies.length+1)},${new Date(now)},${new Date(end)},${by})`;
+    return "queued";
+  });
+}
+
 /** One row per form submission, even if the CRM already knew the address or a notification is missing. */
 export async function listRegistrations(sql: DB) {
   return sql`SELECT r.id,r.person,r.name,r.email,r.country,r.phone,r.relationship,r.account_mode,
     r.news,r.remind,r.created,r.source,r.medium,r.campaign,d.stage,
+    (SELECT jsonb_agg(jsonb_build_object('status',m.status,'updated',m.updated,'by',m.requested_by,
+      'provider',m.provider_id,'links',m.sent_links) ORDER BY m.kind DESC)
+      FROM gdc_event_messages m WHERE m.registration=r.id AND (m.kind='email' OR m.kind LIKE 'email-copy-%')) AS mail_history,
     COALESCE((SELECT jsonb_object_agg(m.kind,m.status) FROM gdc_event_messages m
       WHERE m.registration=r.id),'{}'::jsonb) AS messages
     FROM gdc_registrations r JOIN crm_directory d ON d.id=r.person

@@ -162,7 +162,7 @@ test(
       await sql`UPDATE gdc_event_messages SET due=now()-interval '1 min',expires=now()+interval '15 min'`;
       let ready = false,
         limit = false;
-      const accepted = [],
+      const keys = [], accepted = [],
         wa = [];
       const queue = await moduleFor("queue", {
         "./store": db,
@@ -174,9 +174,11 @@ test(
         "../campaigns/email": {
           mailStatus: async () => ({ ready }),
           requireMail: async () => ({ from: "demo@example.org" }),
-          deliver: async (_, msg) => {
+          deliver: async (_, msg, key) => {
             if (limit) throw new quota.MailWait("daily");
             accepted.push(msg);
+            keys.push(key);
+            return "delivery-" + accepted.length;
           },
         },
         "../inbox/meta": {
@@ -207,6 +209,34 @@ test(
       assert.equal(accepted.length, 1);
       assert.equal((await contacts.audience(sql)).find((p) => p.email === blocked).mailState, "Baja");
       assert.equal((await sql`SELECT * FROM gdc_event_messages WHERE status='skipped'`).length, 1);
+
+      // Reissuing a missing link is not another registration or a marketing campaign.
+      assert.equal(await db.requestLinks(sql, { email: blocked }, now), "blocked");
+      assert.equal(await db.requestLinks(sql, { email: "unregistered@example.org" }, now), "absent");
+      await assert.rejects(db.requestLinks(sql, { email: fakeEmail }, event.end), /finalizó/);
+      await sql`UPDATE gdc_event_messages SET updated=${new Date(now - 30_000)} WHERE registration=${enrolled.id} AND kind='email'`;
+      assert.equal(await db.requestLinks(sql, { email: fakeEmail }, now), "recent");
+      await sql`UPDATE gdc_event_messages SET updated=${new Date(now - 180_000)} WHERE registration=${enrolled.id} AND kind='email'`;
+      const concurrent = await Promise.all([
+        db.requestLinks(sql, { email: fakeEmail.toUpperCase() }, now),
+        db.requestLinks(sql, { registration: enrolled.id }, now),
+      ]);
+      assert.deepEqual(concurrent.sort(), ["pending", "queued"]);
+      assert.equal(await db.requestLinks(sql, { email: fakeEmail }, now), "pending");
+      await sql`UPDATE gdc_event_messages SET due=now(),expires=now()+interval '1 minute' WHERE status='pending'`;
+      await Promise.all([queue.tickCelebration(sql), queue.tickCelebration(sql)]);
+      assert.equal(accepted.length, 2);
+      assert.equal(new Set(keys).size, 2);
+      assert.deepEqual([...accepted[1].to], [fakeEmail]);
+      assert.ok(accepted[1].text.includes(zoomSample) && accepted[1].html.includes("abcdefg1234"));
+      const [confirmed] = (await db.listRegistrations(sql)).filter(p => p.id === enrolled.id);
+      assert.equal(confirmed.mail_history.length, 2);
+      assert.equal(confirmed.mail_history[0].provider, "delivery-2");
+      assert.equal(confirmed.mail_history[0].links, "YouTube + Zoom");
+      assert.equal(confirmed.mail_history[1].provider, "delivery-1");
+      assert.equal(confirmed.messages.email, "accepted");
+      assert.equal(wa.length, 2);
+      assert.equal((await quota.budget(sql)).today, 2);
 
       // Contacts from the import must only appear once they submit the form.
       const source = "preexisting@example.org";

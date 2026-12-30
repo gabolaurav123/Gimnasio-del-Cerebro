@@ -16,6 +16,13 @@ export type Person = {
   campaign: string;
   medium: string;
   messages: Record<string, string>;
+  mail_history?: {
+    status: string;
+    updated: string;
+    by: string | null;
+    provider: string | null;
+    links: string | null;
+  }[] | null;
 };
 
 const statuses: Record<string, string> = {
@@ -28,7 +35,9 @@ const statuses: Record<string, string> = {
   expired: "Vencido",
 };
 
-export const label = (r: Person, k: string) => statuses[r.messages[k]] || "—";
+export const mailStatus = (r: Person) => r.mail_history?.[0]?.status ?? r.messages.email;
+export const mailLabel = (state: string) => statuses[state] || "—";
+export const label = (r: Person, k: string) => mailLabel(k === "email" ? mailStatus(r) : r.messages[k]);
 export const date = (r: Person) =>
   new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeStyle: "short" }).format(new Date(r.created));
 export function download(list: Person[]) {

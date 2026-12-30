@@ -195,7 +195,10 @@ export async function confirmationCounts(sql: DB) {
     count(*) FILTER (WHERE m.status IN ('pending','processing'))::int AS pending,
     count(*) FILTER (WHERE m.status='skipped')::int AS skipped,
     count(*) FILTER (WHERE m.status IN ('unknown','failed','expired'))::int AS issues
-    FROM gdc_registrations r LEFT JOIN gdc_event_messages m ON m.registration=r.id AND m.kind='email'
+    FROM gdc_registrations r LEFT JOIN LATERAL (
+      SELECT msg.status FROM gdc_event_messages msg WHERE msg.registration=r.id
+        AND (msg.kind='email' OR msg.kind LIKE 'email-copy-%') ORDER BY msg.kind DESC LIMIT 1
+    ) m ON true
     WHERE r.event=${eventId}`;
   return totals;
 }

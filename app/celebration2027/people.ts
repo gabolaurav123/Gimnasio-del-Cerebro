@@ -77,6 +77,10 @@ export const questions = [
     "Podés ver el vivo en YouTube o participar por Zoom. Al inscribirte, guardá la página de acceso. Los enlaces también se envían al correo de inscripción.",
   ],
   [
+    "¿Qué hago si no recibí los enlaces?",
+    "Elegí «Ver o recuperar los enlaces» junto al formulario. Podés acceder a YouTube de inmediato. Para Zoom, usá la cuenta de tu inscripción o pedí otra copia con el mismo correo. Revisá las carpetas Spam y Promociones.",
+  ],
+  [
     "¿Cuánto dura?",
     "Dos horas. Empezamos el miércoles 30 de diciembre a las 12:00 de Colombia y terminamos a las 14:00. Consultá el programa en tu zona horaria.",
   ],

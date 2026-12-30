@@ -104,6 +104,8 @@ export function Signup({ countries, profile }: { countries: string[]; profile: P
             readOnly={!!profile}
             defaultValue={profile?.email}
             type="email"
+            autoCapitalize="none"
+            spellCheck={false}
             autoComplete="email"
             required
             maxLength={180}
@@ -195,8 +197,8 @@ export function Signup({ countries, profile }: { countries: string[]; profile: P
       <small>
         <LockKeyhole size={13} />{" "}
         {profile
-          ? "Usaremos este correo para la confirmación."
-          : "Si ya tenés cuenta, tu contraseña se conserva."}
+          ? "Revisá tu correo antes de confirmar. Vas a ver el acceso en el siguiente paso."
+          : "Verificá que tu correo esté bien escrito. Si ya tenés cuenta, tu contraseña se conserva."}
       </small>
     </form>
   );

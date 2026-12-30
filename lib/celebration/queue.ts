@@ -3,7 +3,7 @@ import { deliver, mailStatus, requireMail } from "../campaigns/email";
 import { claim, release, MailWait } from "../campaigns/quota";
 import { DirectoryError } from "../inbox/intake.mjs";
 import { sendTemplate } from "../inbox/meta";
-import { eventId } from "./event";
+import { eventId, meetingLink } from "./event";
 import { confirmation } from "./notice";
 import { prepare, getSettings } from "./store";
 
@@ -26,10 +26,10 @@ export async function tickCelebration(sql: DB) {
     const [r] = await tx`SELECT e.id,e.name,e.email,e.phone,e.remind,m.kind FROM gdc_event_messages m
       JOIN gdc_registrations e ON e.id=m.registration
       WHERE e.event=${eventId} AND m.status='pending' AND m.due<=now() AND m.expires>now()
-      AND ((m.kind='email' AND ${mail.ready}) OR (m.kind='before' AND ${!!meta && !!settings.before}) OR (m.kind='live' AND ${!!meta && !!settings.live}))
-      ORDER BY (m.kind='email'), m.due,e.id LIMIT 1 FOR UPDATE OF m`;
+      AND (((m.kind='email' OR m.kind LIKE 'email-copy-%') AND ${mail.ready}) OR (m.kind='before' AND ${!!meta && !!settings.before}) OR (m.kind='live' AND ${!!meta && !!settings.live}))
+      ORDER BY (m.kind LIKE 'email-copy-%'), (m.kind='email'), m.due,e.id LIMIT 1 FOR UPDATE OF m`;
     if (!r) return null;
-    const email = r.kind === "email";
+    const email = r.kind === "email" || r.kind.startsWith("email-copy-");
     const target = email ? fingerprint("email", r.email) : fingerprint("whatsapp", r.phone);
     const blocked = await tx`SELECT 1 FROM crm_suppressions WHERE target=${target}`;
     const repeated =
@@ -45,27 +45,34 @@ export async function tickCelebration(sql: DB) {
     }
     const slot = email ? await claim(tx) : "";
     if (slot instanceof MailWait) {
-      await tx`UPDATE gdc_event_messages SET due=now()+interval '5 minutes' WHERE kind='email' AND status='pending' AND due<=now()`;
+      await tx`UPDATE gdc_event_messages SET due=now()+interval '5 minutes' WHERE (kind='email' OR kind LIKE 'email-copy-%') AND status='pending' AND due<=now()`;
       return null;
     }
     await tx`UPDATE gdc_event_messages SET status='processing',updated=now() WHERE registration=${r.id} AND kind=${r.kind}`;
-    return { skip: false as const, r, slot };
+    return { skip: false as const, r, slot, email };
   });
   if (!item) return false;
   if (item.skip) return true;
   const { r, slot } = item;
   try {
-    if (r.kind === "email") {
+    let provider: string | null = null, links: string | null = null;
+    if (item.email) {
+      const copy = r.kind !== "email";
+      const zoom = meetingLink(settings.zoom);
+      if (copy && (!zoom || !settings.video)) throw new DirectoryError("Faltan enlaces del evento.");
       const c = await requireMail(sql);
-      await deliver(
+      const message = confirmation(r.name, r.email, settings.video, zoom);
+      if (copy) message.subject = "Tus enlaces de Zoom y YouTube · GDC Celebration";
+      provider = await deliver(
         c,
         {
-          ...confirmation(r.name, r.email, settings.video, settings.zoom),
+          ...message,
           from: "Gimnasio del Cerebro <" + c.from + ">",
           reply_to: c.reply || undefined,
         },
-        "celebration-" + r.id,
+        "celebration-" + r.id + (copy ? "-" + r.kind : ""),
       );
+      links = [settings.video && "YouTube", zoom && "Zoom"].filter(Boolean).join(" + ") || "Página de acceso";
     } else {
       await sendTemplate(sql, r.phone, r.name, {
         name: r.kind === "before" ? settings.before : settings.live,
@@ -73,7 +80,8 @@ export async function tickCelebration(sql: DB) {
         language: settings.language,
       });
     }
-    await sql`UPDATE gdc_event_messages SET status='accepted',updated=now() WHERE registration=${r.id} AND kind=${r.kind}`;
+    await sql`UPDATE gdc_event_messages SET status='accepted',updated=now(),provider_id=${provider || null},
+      sent_links=${links} WHERE registration=${r.id} AND kind=${r.kind}`;
   } catch (e) {
     // Requeue only explicit rejections for which the provider asked us to wait.
     await sql.begin(async (tx) => {
@@ -82,7 +90,7 @@ export async function tickCelebration(sql: DB) {
       await tx`UPDATE gdc_event_messages SET status=${status},updated=now() WHERE registration=${r.id} AND kind=${r.kind}`;
       if (e instanceof MailWait)
         await tx`UPDATE gdc_event_messages SET due=now()+${Math.max(60, e.seconds)}::integer*interval '1 second'
-        WHERE kind='email' AND status='pending' AND due<=now()`;
+        WHERE (kind='email' OR kind LIKE 'email-copy-%') AND status='pending' AND due<=now()`;
     });
     return false;
   }

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -12,6 +12,7 @@ import {
   Share2,
   Video as Meeting,
   Download,
+  Mail,
   ArrowUpRight,
 } from "lucide-react";
 import {
@@ -333,6 +334,53 @@ export function OpenAgenda({ nav = false }: { nav?: boolean }) {
     </a>
   );
 }
+function RecoverLinks({ enrolled }: { enrolled: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [address, setAddress] = useState("");
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState("");
+  async function recover(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const email = new FormData(event.currentTarget).get("email");
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/celebration2027/recuperar", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }), signal: AbortSignal.timeout(15000),
+      });
+      const data = await response.json() as { ok?: boolean; error?: string };
+      if (response.ok && data?.ok) setDone(true);
+      else setError(data?.error || "No pudimos procesar tu solicitud. Probá de nuevo en unos minutos.");
+    } catch {
+      setError("No pudimos comprobar el reenvío. Revisá tu conexión. También podés entrar directamente por YouTube.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <details className={s.recover} open={!enrolled} id="recuperar">
+      <summary><Mail size={18} /> ¿No te llegó el correo? Recuperá tus enlaces</summary>
+      <p>Usá el mismo correo con el que te inscribiste. Revisá también Spam y Promociones.</p>
+      {done ? (
+        <p role="status">Si te inscribiste con <strong>{address}</strong> y tu correo está habilitado, revisá tu bandeja en unos minutos. Esperá dos minutos entre solicitudes.{" "}
+          <button onClick={() => setDone(false)}>Revisar el correo ingresado</button>
+        </p>
+      ) : (
+        <form method="post" onSubmit={recover} action="/api/celebration2027/recuperar">
+          <label>Correo de inscripción
+            <input required type="email" value={address} onChange={event => setAddress(event.target.value)} autoComplete="email" name="email" maxLength={180} placeholder="nombre@ejemplo.com" />
+          </label>
+          <button disabled={busy} type="submit">{busy ? "Consultando…" : "Reenviar enlaces"}</button>
+        </form>
+      )}
+      {error && <p role="alert">{error}</p>}
+      <small>Si el problema continúa, <a href="/contacto">contactá al equipo de GDC</a>.</small>
+    </details>
+  );
+}
+
 export function AccessTools({ video, zoom, initial, thanks }: { video: string; zoom: string; initial: number; thanks: boolean }) {
   const [copied, setCopied] = useState("");
   const now = useClock(initial);
@@ -373,13 +421,23 @@ export function AccessTools({ video, zoom, initial, thanks }: { video: string; z
               <a className={s.meeting} href={zoom} target="_blank" rel="noreferrer">
                 <Meeting size={19} /> Entrar por Zoom <ArrowUpRight size={18} />
               </a>
-              <small>Elegí una de las dos opciones. El acceso a Zoom es para inscriptos.</small>
+              <small>Ya podés entrar sin esperar el correo. Guardá el enlace de Zoom para tu uso personal.</small>
+              <a className={s.saveAccess} download="GDC-Celebration-accesos.txt"
+                href={"data:text/plain;charset=utf-8," + encodeURIComponent([
+                  "GDC Celebration · 30 de diciembre de 2026",
+                  "12:00 Colombia · 14:00 Argentina · 18:00 España peninsular",
+                  "YouTube", stream(video), "Zoom · Acceso personal, no compartir", zoom, "Horarios", base + "/acceso",
+                ].join("\r\n"))}>
+                <Download size={16} /> Guardar mis enlaces
+              </a>
             </>
           ) : video && (
-            <a className={s.secondary} href={thanks ? "/login?next=/celebration2027/acceso" : "/celebration2027/inscripcion"}>
-              {thanks ? "Ingresá a tu cuenta para ver Zoom" : "Inscribirme para participar por Zoom"} <ArrowUpRight size={16} />
-            </a>
+            <div className={s.zoomChoices}>
+              <a href="/login?next=/celebration2027/acceso">Ingresar con mi cuenta para ver Zoom <ArrowUpRight size={16} /></a>
+              <a href="/celebration2027/inscripcion">Completar la inscripción <ArrowUpRight size={16} /></a>
+            </div>
           )}
+          {video && <RecoverLinks enrolled={!!zoom} />}
           <div className={s.tools}>
             <a href={calendar} target="_blank" rel="noreferrer">
               <CalendarPlus size={18} /> Google Calendar
