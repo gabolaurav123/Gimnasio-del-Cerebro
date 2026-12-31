@@ -39,8 +39,8 @@ async function moduleFor(file, deps) {
   runInNewContext(outputText, scope);
   return scope.exports;
 }
-const db = await moduleFor("store", {
-  "./event": event,
+const storeFor = (edition) => moduleFor("store", {
+  "./event": edition,
   "node:crypto": crypto,
   "libphonenumber-js/max": phone,
   zod,
@@ -48,6 +48,7 @@ const db = await moduleFor("store", {
   "../inbox/intake.mjs": intake,
   "../inbox/site": {},
 });
+const db = await storeFor(event);
 const notice = await moduleFor("notice", { "./event": event });
 test("Celebration · la portada y Eventos mantienen el acceso al cerrar la inscripción", async () => {
   const deps = {
@@ -138,6 +139,25 @@ test("GDC Celebration · admite enlaces de YouTube sin parámetros y conserva un
 });
 
 const zoomSample = "https://us02web.zoom.us/j/12345678901?pwd=Sample_9-Example.1";
+test("Celebration · cada recordatorio muestra sus propios horarios, accesos y asunto", () => {
+  const [before, live] = event.reminderSchedule();
+  assert.equal(before.due, Date.parse("2026-12-30T16:00:00Z"));
+  assert.equal(live.due, Date.parse("2026-12-30T17:00:00Z"));
+  assert.ok(before.expires < event.start && live.expires <= event.end);
+  assert.equal(event.reminderSchedule(event.start, event.start + 1000)[1].expires, event.start + 1000);
+  for (const { kind } of [before, live]) {
+    const mail = notice.reminder(kind, "A&B Luna", fakeEmail, "abcdefg1234", zoomSample);
+    assert.deepEqual([...mail.to], [fakeEmail]);
+    assert.match(mail.subject, kind === before.kind ? /en una hora/ : /en vivo/);
+    assert.match(mail.html, /A&amp;B/);
+    for (const body of [mail.html, mail.text]) {
+      assert.match(body, /12:00 Colombia.*14:00 Argentina.*18:00 España/);
+      assert.ok(body.includes(zoomSample) && body.includes(event.stream("abcdefg1234")));
+    }
+    const fallback = notice.reminder(kind, "Ana", fakeEmail, "", "https://invalid.example/");
+    assert.ok(!fallback.html.includes("invalid.example") && fallback.html.includes(event.base + "/acceso"));
+  }
+});
 test("Celebration · Zoom y YouTube en las confirmaciones, solo invitaciones de Zoom válidas", () => {
   const live = "1To_R6Klm6s";
   const mail = notice.confirmation("Ejemplo", fakeEmail, live, zoomSample);
@@ -176,7 +196,13 @@ test(
       assert.equal(contact.waState, "Sin permiso");
       assert.equal(contact.mailState, "Revisar correo");
       assert.equal((await sql`SELECT count(*)::int AS n FROM crm_consents WHERE person=${contact.id} AND channel='email'`)[0].n,1);
-      assert.equal((await sql`SELECT * FROM gdc_event_messages`).length, 3);
+      const scheduled = await sql`SELECT * FROM gdc_event_messages`;
+      assert.equal(scheduled.length, 5);
+      for (const {kind, due, expires} of event.reminderSchedule()) {
+        const row = scheduled.find((m) => m.kind === kind);
+        assert.equal(row.due.getTime(), due);
+        assert.equal(row.expires.getTime(), expires);
+      }
       await db.saveSettings(sql, {
         video: "https://youtu.be/abcdefg1234",
         zoom: zoomSample,
@@ -194,7 +220,10 @@ test(
       assert.equal(await db.register(sql, r, now), "");
       await assert.rejects(db.saveSettings(sql, { zoom: "https://zoom.us.invalid/j/123456789" }), /Zoom/);
       await sql`INSERT INTO crm_meta(channel,vault,subscribed,verified) VALUES('whatsapp','test',now(),now())`;
-      await sql`UPDATE gdc_event_messages SET due=now()-interval '1 min',expires=now()+interval '15 min'`;
+      await sql`UPDATE gdc_event_messages SET due=now()-interval '1 min',expires=now()+interval '15 min'
+        WHERE kind IN ('email','before','live')`;
+      await sql`UPDATE gdc_event_messages SET due=now()+interval '2 hours',expires=now()+interval '3 hours'
+        WHERE kind IN ('email-before','email-live')`;
       let ready = false,
         limit = false;
       const keys = [], accepted = [],
@@ -238,8 +267,8 @@ test(
       assert.equal((await quota.budget(sql)).today, 1);
       const blocked = "baja-ce@example.org";
       await contacts.block(sql, "email", blocked, "Test");
-      await db.register(sql, db.parseRegistration({ ...data, email: blocked, news: true }), now);
-      await sql`UPDATE gdc_event_messages SET due=now(),expires=now()+interval '1 minute' WHERE status='pending'`;
+      await db.register(sql, db.parseRegistration({ ...data, email: blocked, news: true }), event.start);
+      await sql`UPDATE gdc_event_messages SET due=now(),expires=now()+interval '1 minute' WHERE status='pending' AND kind='email'`;
       await queue.tickCelebration(sql);
       assert.equal(accepted.length, 1);
       assert.equal((await contacts.audience(sql)).find((p) => p.email === blocked).mailState, "Baja");
@@ -258,7 +287,7 @@ test(
       ]);
       assert.deepEqual(concurrent.sort(), ["pending", "queued"]);
       assert.equal(await db.requestLinks(sql, { email: fakeEmail }, now), "pending");
-      await sql`UPDATE gdc_event_messages SET due=now(),expires=now()+interval '1 minute' WHERE status='pending'`;
+      await sql`UPDATE gdc_event_messages SET due=now(),expires=now()+interval '1 minute' WHERE status='pending' AND kind LIKE 'email-copy-%'`;
       await Promise.all([queue.tickCelebration(sql), queue.tickCelebration(sql)]);
       assert.equal(accepted.length, 2);
       assert.equal(new Set(keys).size, 2);
@@ -302,6 +331,93 @@ test(
       assert.equal((await db.listRegistrations(sql)).length, 3);
       await sql`UPDATE gdc_registrations SET event='other' WHERE id=${prior.id}`;
       assert.equal((await db.listRegistrations(sql)).length, 2);
+    } finally {
+      await sql`DROP SCHEMA IF EXISTS ${sql(schema)} CASCADE`;
+      await sql.end();
+    }
+  },
+);
+
+test(
+  "Celebration · los dos recordatorios se envían una sola vez, solo a inscritos y dentro de su horario",
+  { skip: !process.env.CELEBRATION_QA_DATABASE },
+  async () => {
+    const url = process.env.CELEBRATION_QA_DATABASE;
+    assert.equal(new URL(url).hostname, "127.0.0.1");
+    const postgres = (await import("postgres")).default;
+    const schema = "reminders_" + crypto.randomBytes(7).toString("hex");
+    const sql = postgres(url, { max: 3, onnotice: () => {}, connection: { search_path: schema } });
+    const start = Date.now() + 7200000;
+    const end = start + 7200000;
+    const upcoming = { ...event, start, end, reminderSchedule: () => event.reminderSchedule(start, end) };
+    const store = await storeFor(upcoming);
+    const sent = [];
+    const queue = await moduleFor("queue", {
+      "./store": store, "./notice": notice, "./event": upcoming,
+      "../campaigns/contacts": contacts, "../campaigns/quota": quota,
+      "../inbox/intake.mjs": intake, "../inbox/meta": {},
+      "../campaigns/email": {
+        mailStatus: async () => ({ ready: true }),
+        requireMail: async () => ({ from: "demo@example.org" }),
+        deliver: async (_, msg, key) => {
+          sent.push({ msg, key });
+          return "provider-" + sent.length;
+        },
+      },
+    });
+    const runWorkers = () => Promise.all(Array.from({ length: 3 }, () => queue.tickCelebration(sql)));
+    try {
+      await sql`CREATE SCHEMA ${sql(schema)}`;
+      await store.prepare(sql);
+      await store.saveSettings(sql, { video: "https://youtu.be/abcdefg1234", zoom: zoomSample });
+      const person = store.parseRegistration(data);
+      const id = await store.register(sql, person);
+      assert.equal(await store.register(sql, person), "");
+      await sql`INSERT INTO crm_directory(id,name,email,channels,stage,phone,country,notes)
+        VALUES('crm','Solo CRM','solo-crm@example.org','Zoho','Nuevo','','','')`;
+      await runWorkers();
+      assert.equal(sent.length, 1);
+      assert.equal(sent[0].key, "celebration-" + id);
+      const blocked = "baja@example.org";
+      await contacts.block(sql, "email", blocked, "Test");
+      await store.register(sql, store.parseRegistration({ ...data, email: blocked }));
+      // Simulate existing registrations and a server restart, then a second restart.
+      await sql`DELETE FROM gdc_event_messages WHERE kind IN ('email-before','email-live')`;
+      const past = await storeFor({ ...event, reminderSchedule: () => event.reminderSchedule(0, 1000) });
+      await past.prepare(sql);
+      assert.equal((await sql`SELECT 1 FROM gdc_event_messages`).length, 2);
+      await (await storeFor(upcoming)).prepare(sql);
+      await (await storeFor(upcoming)).prepare(sql);
+      assert.equal((await sql`SELECT 1 FROM gdc_event_messages`).length, 6);
+      await runWorkers();
+      assert.equal(sent.length, 1);
+      for (const { kind } of upcoming.reminderSchedule()) {
+        await sql`UPDATE gdc_event_messages SET due=now(), expires=now()+interval '5 min' WHERE kind=${kind}`;
+        await runWorkers();
+        const current = sent.at(-1);
+        assert.equal(current.key, "celebration-" + id + "-" + kind);
+        assert.deepEqual([...current.msg.to], [fakeEmail]);
+        assert.ok(current.msg.html.includes(zoomSample) && current.msg.text.includes("abcdefg1234"));
+        assert.match(current.msg.subject, kind === "email-before" ? /en una hora/ : /en vivo/);
+        await (await storeFor(upcoming)).prepare(sql);
+        await runWorkers();
+        const list = await store.listRegistrations(sql);
+        const entry = list.find((row) => row.id === id);
+        assert.equal(entry.mail_history.length, 1);
+        assert.equal(entry.messages[kind], "accepted");
+        assert.equal(entry.reminder_history[kind].provider, "provider-" + sent.length);
+        assert.equal(list.find((r) => r.email === blocked).messages[kind], "skipped");
+      }
+      assert.equal(sent.length, 3);
+      assert.equal((await quota.budget(sql)).today, 3);
+      const late = await store.register(sql, store.parseRegistration({ ...data, email: "late@example.org" }), start);
+      assert.equal((await sql`SELECT 1 FROM gdc_event_messages WHERE registration=${late}`).length, 1);
+      const expired = await store.register(sql, store.parseRegistration({ ...data, email: "expired@example.org" }));
+      await sql`UPDATE gdc_event_messages SET due=now()-interval '2 min',expires=now()-interval '1 min'
+        WHERE registration=${expired}`;
+      await runWorkers();
+      assert.equal(sent.length, 3);
+      assert.equal((await sql`SELECT 1 FROM gdc_event_messages WHERE status='expired'`).length, 3);
     } finally {
       await sql`DROP SCHEMA IF EXISTS ${sql(schema)} CASCADE`;
       await sql.end();
@@ -368,8 +484,9 @@ test(
       const accounts = await Promise.all([signup.accountSetup(input, r), signup.accountSetup(input, r)]);
       await Promise.all(accounts.map((a) => db.register(sql, r, now, a.enroll)));
       assert.equal(accounts.filter((a) => a.token()).length, 1);
-      for (const table of ["customer_users", "crm_directory", "gdc_event_messages"])
+      for (const table of ["customer_users", "crm_directory"])
         assert.equal((await sql`SELECT 1 FROM ${sql(table)}`).length, 1);
+      assert.deepEqual([...(await sql`SELECT kind FROM gdc_event_messages ORDER BY kind`)].map(r => r.kind), ["email", "email-live"]);
       assert.equal((await sql`SELECT 1 FROM crm_consents`).length, 0);
       const [saved] = await sql`SELECT * FROM gdc_registrations`;
       assert.equal(saved.account_mode, "Automática");

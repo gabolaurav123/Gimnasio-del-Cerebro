@@ -1,12 +1,68 @@
 "use client";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ArrowUpRight, Download, RefreshCw, Save } from "lucide-react";
-import { base, relationships, tag, watch } from "../../../lib/celebration/event";
+import { base, end, hour, recording, relationships, reminderSchedule, start, tag, watch } from "../../../lib/celebration/event";
+import type { budget } from "../../../lib/campaigns/quota";
 import type { Settings } from "../../../lib/celebration/store";
 import s from "./panel.module.css";
 import { type Person, download, date, label, mailStatus } from "./registrations";
-type Dashboard = { settings: Settings; rows: Person[]; mail: boolean; whatsapp: boolean };
+type Dashboard = {
+  settings: Settings;
+  rows: Person[];
+  mail: boolean;
+  whatsapp: boolean;
+  now: number;
+  budget: Awaited<ReturnType<typeof budget>>;
+};
 const endpoint = "/api/admin/celebration2027";
+const reminders = reminderSchedule();
+const utcDay = (instant: number) => Math.floor(instant / 86_400_000);
+
+function ReminderReport({ data }: { data: Dashboard }) {
+  const { rows, now, budget: limit } = data;
+  const closed = now >= end;
+  const available = Math.max(0, Math.min(limit.daily - limit.today, limit.monthly - limit.month));
+  const reports = reminders.map(({ label, kind, due, expires }) => {
+    const states = rows.map((r) => r.messages[kind]).filter(Boolean);
+    const pending = states.filter((status) => status === "pending" && now < expires).length;
+    const active = states.filter((status) => status === "processing").length;
+    const accepted = states.filter((status) => status === "accepted").length;
+    return { kind, label, due, pending, active, accepted, other: states.length - pending - active - accepted };
+  });
+  const pendingToday = reports.reduce((sum, r) => sum + (utcDay(now) === utcDay(r.due) ? r.pending : 0), 0);
+  return (
+    <section className={s.card} aria-labelledby="email-reminders">
+      <h2 id="email-reminders">Recordatorios por correo</h2>
+      <p>
+        {closed
+          ? "El encuentro terminó. No se envían avisos retroactivos."
+          : "Cada aviso se programa para quienes se inscriben antes de esa hora. Se respetan las bajas."}
+        {" "}La confirmación de inscripción se envía por separado.
+      </p>
+      <div className={s.fields}>
+        {reports.map(({ kind, label, due, pending, active, accepted, other }) => {
+          const offset = (due - start) / 60_000;
+          return (
+            <div key={kind} className={s.reminder}>
+              <strong>{label}</strong>
+              <p>{hour("America/Bogota", offset)} Colombia · {hour("America/Argentina/Buenos_Aires", offset)} Argentina</p>
+              <p>{accepted} aceptados por Resend · {pending} pendientes{active > 0 && " · " + active + " en proceso"}</p>
+              {other > 0 && <p>{other} con otro estado. Revisá el detalle en Inscripciones.</p>}
+            </div>
+          );
+        })}
+      </div>
+      <p>
+        El cupo de correo se comparte con las demás funciones del sitio. Hoy quedan {available} de {limit.daily} envíos
+        según el contador interno (UTC). <a href="/admin/mailing">Revisar Mailing</a>
+      </p>
+      {!closed && !data.mail && <p role="alert">Activá el remitente en Mailing para habilitar los avisos.</p>}
+      {!closed && pendingToday > available && (
+        <p role="alert">Hay {pendingToday} avisos pendientes para hoy. El cupo disponible es insuficiente.</p>
+      )}
+    </section>
+  );
+}
 export default function Panel() {
   const [data, setData] = useState<Dashboard | null>(null);
   const [message, notify] = useState(""),
@@ -49,6 +105,7 @@ export default function Panel() {
   }
   if (!data) return <p role="status">{message || "Cargando inscripciones…"}</p>;
   const { settings, rows } = data;
+  const closed = data.now >= end;
   const visible = rows.filter(
     (r) =>
       (!segment || r.relationship === segment) &&
@@ -67,8 +124,8 @@ export default function Panel() {
         <a className="button button--outline" href={base} target="_blank" rel="noreferrer">
           Ver landing <ArrowUpRight size={18} />
         </a>
-        <a className="button button--outline" href={base + "/inscripcion"} target="_blank" rel="noreferrer">
-          Formulario directo <ArrowUpRight size={18} />
+        <a className="button button--outline" href={closed ? recording(settings.video) : base + "/inscripcion"} target="_blank" rel="noreferrer">
+          {closed ? "Ver grabación" : "Formulario directo"} <ArrowUpRight size={18} />
         </a>
       </div>
       <div className={s.stats}>
@@ -77,7 +134,7 @@ export default function Panel() {
           ["Exalumnos", rows.filter((r) => r.relationship === relationships[1]).length],
           ["Solicitaron novedades", rows.filter((r) => r.news).length],
           ["Avisos por WhatsApp", rows.filter((r) => r.remind).length],
-          ["Correos pendientes", rows.filter((r) => mailStatus(r) === "pending").length],
+          ["Confirmaciones pendientes", rows.filter((r) => mailStatus(r) === "pending").length],
         ].map(([k, n]) => (
           <div key={k}>
             <strong>{n}</strong>
@@ -85,6 +142,7 @@ export default function Panel() {
           </div>
         ))}
       </div>
+      <ReminderReport data={data} />
       <form onSubmit={save} className={s.card}>
         <h2>Acceso y video de invitación</h2>
         <p>
@@ -209,6 +267,8 @@ export default function Panel() {
                   "WhatsApp",
                   "Novedades",
                   "Confirmación",
+                  "Correo 1 h antes",
+                  "Correo al inicio",
                   "Avisos de WhatsApp",
                   "Origen",
                 ].map((h) => (
@@ -231,6 +291,8 @@ export default function Panel() {
                   <td>{r.phone || "—"}</td>
                   <td>{r.news ? "Solicitadas" : "—"}</td>
                   <td>{label(r, "email")}</td>
+                  <td>{label(r, "email-before")}</td>
+                  <td>{label(r, "email-live")}</td>
                   <td>{r.remind ? label(r, "before") + " / " + label(r, "live") : "—"}</td>
                   <td>{[r.source, r.medium, r.campaign].filter(Boolean).join(" · ") || "Directo"}</td>
                 </tr>

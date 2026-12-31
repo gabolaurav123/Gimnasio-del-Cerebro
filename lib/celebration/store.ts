@@ -4,7 +4,7 @@ import { z } from "zod";
 import { fingerprint, init, phoneNumber, type DB, type Tx } from "../campaigns/contacts";
 import { DirectoryError, clean } from "../inbox/intake.mjs";
 import { database } from "../inbox/site";
-import { end, eventId, meetingLink, relationships, start, tag, youtubeId } from "./event";
+import { end, eventId, meetingLink, relationships, reminderSchedule, start, tag, youtubeId } from "./event";
 
 const names = new Intl.DisplayNames(["es"], { type: "region" });
 export const countries = getCountries()
@@ -76,6 +76,15 @@ export async function prepare(sql: DB) {
             ADD COLUMN IF NOT EXISTS sent_links text,
             ADD COLUMN IF NOT EXISTS requested_by text`;
           await tx`CREATE INDEX IF NOT EXISTS gdc_due ON gdc_event_messages(due) WHERE status='pending'`;
+          // Cover registrations that predate this feature. A restart must neither
+          // overwrite a previous result nor create messages for a finished event.
+          for (const { kind, due, expires } of reminderSchedule()) {
+            if (Date.now() >= expires) continue;
+            await tx`INSERT INTO gdc_event_messages(registration,kind,due,expires)
+              SELECT id,${kind},${new Date(due)},${new Date(expires)} FROM gdc_registrations
+              WHERE event=${eventId} AND created<${new Date(due)} AND now()<${new Date(expires)}::timestamptz
+              ON CONFLICT (registration,kind) DO NOTHING`;
+          }
         })
         .catch((e) => {
           connections.delete(sql);
@@ -198,6 +207,10 @@ export async function register(
         VALUES(${id},${kind},${new Date(due)},${new Date(expires)})`;
     };
     await queue("email", now, end);
+    for (const { kind, due, expires } of reminderSchedule()) {
+      // A late registration gets immediate access, never a past reminder as well.
+      if (now < due) await queue(kind, due, expires);
+    }
     if (r.remind && r.phone && now < start) {
       await queue("before", start - 3600000, start - 15 * 60000);
       await queue("live", start, start + 20 * 60000);
@@ -243,6 +256,9 @@ export async function listRegistrations(sql: DB) {
     (SELECT jsonb_agg(jsonb_build_object('status',m.status,'updated',m.updated,'by',m.requested_by,
       'provider',m.provider_id,'links',m.sent_links) ORDER BY m.kind DESC)
       FROM gdc_event_messages m WHERE m.registration=r.id AND (m.kind='email' OR m.kind LIKE 'email-copy-%')) AS mail_history,
+    (SELECT jsonb_object_agg(m.kind,jsonb_build_object('status',m.status,'updated',m.updated,
+      'provider',m.provider_id,'links',m.sent_links,'due',m.due,'expires',m.expires))
+      FROM gdc_event_messages m WHERE m.registration=r.id AND m.kind IN ('email-before','email-live')) AS reminder_history,
     COALESCE((SELECT jsonb_object_agg(m.kind,m.status) FROM gdc_event_messages m
       WHERE m.registration=r.id),'{}'::jsonb) AS messages
     FROM gdc_registrations r JOIN crm_directory d ON d.id=r.person

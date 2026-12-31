@@ -64,6 +64,18 @@
   font-size: 14px;
   font-weight: 600;
 }
+.reminder {
+  padding: 16px 18px;
+  border: 1px solid #d8e2ee;
+  border-radius: 12px;
+  background: #f6f9fd;
+}
+.reminder strong {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 16px;
+  color: #0e3768;
+}
 .card :is(input, select, button) {
   width: 100%;
   min-width: 0;

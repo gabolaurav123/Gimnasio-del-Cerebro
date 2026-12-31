@@ -3,8 +3,8 @@ import { deliver, mailStatus, requireMail } from "../campaigns/email";
 import { claim, release, MailWait } from "../campaigns/quota";
 import { DirectoryError } from "../inbox/intake.mjs";
 import { sendTemplate } from "../inbox/meta";
-import { eventId, meetingLink } from "./event";
-import { confirmation } from "./notice";
+import { eventId, isReminder, meetingLink } from "./event";
+import { confirmation, reminder } from "./notice";
 import { prepare, getSettings } from "./store";
 
 // Only recipients who explicitly signed up through this event can enter this queue.
@@ -23,13 +23,14 @@ export async function tickCelebration(sql: DB) {
   if (!mail.ready && !meta) return false;
   const item = await sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':celebration-outbox'))`;
-    const [r] = await tx`SELECT e.id,e.name,e.email,e.phone,e.remind,m.kind FROM gdc_event_messages m
+    const [r] = await tx`SELECT e.id,e.name,e.email,e.phone,e.remind,m.kind,m.expires FROM gdc_event_messages m
       JOIN gdc_registrations e ON e.id=m.registration
-      WHERE e.event=${eventId} AND m.status='pending' AND m.due<=now() AND m.expires>now()
-      AND (((m.kind='email' OR m.kind LIKE 'email-copy-%') AND ${mail.ready}) OR (m.kind='before' AND ${!!meta && !!settings.before}) OR (m.kind='live' AND ${!!meta && !!settings.live}))
-      ORDER BY (m.kind LIKE 'email-copy-%'), (m.kind='email'), m.due,e.id LIMIT 1 FOR UPDATE OF m`;
+      WHERE e.event=${eventId} AND m.status='pending' AND m.due<=now() AND m.expires>clock_timestamp()
+      AND (((m.kind IN ('email','email-before','email-live') OR m.kind LIKE 'email-copy-%') AND ${mail.ready})
+        OR (m.kind='before' AND ${!!meta && !!settings.before}) OR (m.kind='live' AND ${!!meta && !!settings.live}))
+      ORDER BY (m.kind LIKE 'email-copy-%'), m.expires, m.due, e.id LIMIT 1 FOR UPDATE OF m`;
     if (!r) return null;
-    const email = r.kind === "email" || r.kind.startsWith("email-copy-");
+    const email = r.kind === "email" || isReminder(r.kind) || r.kind.startsWith("email-copy-");
     const target = email ? fingerprint("email", r.email) : fingerprint("whatsapp", r.phone);
     const blocked = await tx`SELECT 1 FROM crm_suppressions WHERE target=${target}`;
     const repeated =
@@ -45,7 +46,8 @@ export async function tickCelebration(sql: DB) {
     }
     const slot = email ? await claim(tx) : "";
     if (slot instanceof MailWait) {
-      await tx`UPDATE gdc_event_messages SET due=now()+interval '5 minutes' WHERE (kind='email' OR kind LIKE 'email-copy-%') AND status='pending' AND due<=now()`;
+      await tx`UPDATE gdc_event_messages SET due=now()+interval '5 minutes'
+        WHERE (kind='email' OR kind LIKE 'email-%') AND status='pending' AND due<=now()`;
       return null;
     }
     await tx`UPDATE gdc_event_messages SET status='processing',updated=now() WHERE registration=${r.id} AND kind=${r.kind}`;
@@ -57,11 +59,21 @@ export async function tickCelebration(sql: DB) {
   try {
     let provider: string | null = null, links: string | null = null;
     if (item.email) {
-      const copy = r.kind !== "email";
+      const copy = r.kind.startsWith("email-copy-");
       const zoom = meetingLink(settings.zoom);
       if (copy && (!zoom || !settings.video)) throw new DirectoryError("Faltan enlaces del evento.");
       const c = await requireMail(sql);
-      const message = confirmation(r.name, r.email, settings.video, zoom);
+      if (Date.now() >= new Date(r.expires).getTime()) {
+        await sql.begin(async (tx) => {
+          await release(tx, slot);
+          await tx`UPDATE gdc_event_messages SET status='expired',updated=now()
+            WHERE registration=${r.id} AND kind=${r.kind}`;
+        });
+        return true;
+      }
+      const message = isReminder(r.kind)
+        ? reminder(r.kind, r.name, r.email, settings.video, zoom)
+        : confirmation(r.name, r.email, settings.video, zoom);
       if (copy) message.subject = "Tus enlaces de Zoom y YouTube · GDC Celebration";
       provider = await deliver(
         c,
@@ -70,7 +82,7 @@ export async function tickCelebration(sql: DB) {
           from: "Gimnasio del Cerebro <" + c.from + ">",
           reply_to: c.reply || undefined,
         },
-        "celebration-" + r.id + (copy ? "-" + r.kind : ""),
+        "celebration-" + r.id + (r.kind === "email" ? "" : "-" + r.kind),
       );
       links = [settings.video && "YouTube", zoom && "Zoom"].filter(Boolean).join(" + ") || "Página de acceso";
     } else {
@@ -90,7 +102,7 @@ export async function tickCelebration(sql: DB) {
       await tx`UPDATE gdc_event_messages SET status=${status},updated=now() WHERE registration=${r.id} AND kind=${r.kind}`;
       if (e instanceof MailWait)
         await tx`UPDATE gdc_event_messages SET due=now()+${Math.max(60, e.seconds)}::integer*interval '1 second'
-        WHERE (kind='email' OR kind LIKE 'email-copy-%') AND status='pending' AND due<=now()`;
+        WHERE (kind='email' OR kind LIKE 'email-%') AND status='pending' AND due<=now()`;
     });
     return false;
   }

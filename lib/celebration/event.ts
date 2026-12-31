@@ -9,6 +9,17 @@ export const end = Date.parse(endsAt);
 export const title = "GDC Celebration 2026–2027";
 export const motto = "Juntos hacia la Nueva Humanidad";
 export const phase = (now: number) => (now < start ? "before" : now < end ? "live" : "after");
+// Reminders are separate from the registration receipt and the optional WhatsApp templates.
+export function reminderSchedule(starts = start, ends = end) {
+  const minute = 60_000;
+  return [
+    { kind: "email-before", due: starts - 60 * minute, expires: starts - 45 * minute, label: "Una hora antes" },
+    { kind: "email-live", due: starts, expires: Math.min(ends, starts + 20 * minute), label: "Al comenzar" },
+  ] as const;
+}
+export type ReminderKind = ReturnType<typeof reminderSchedule>[number]["kind"];
+export const isReminder = (kind: string): kind is ReminderKind =>
+  kind === "email-before" || kind === "email-live";
 export const relationships = [
   "Soy alumno actual",
   "Soy exalumno",

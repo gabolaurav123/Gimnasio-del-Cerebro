@@ -1,6 +1,7 @@
 import { access, body, failure, json } from "../../../../lib/inbox/http";
 import { getSettings, listRegistrations, prepare, saveSettings } from "../../../../lib/celebration/store";
 import { mailStatus } from "../../../../lib/campaigns/email";
+import { budget } from "../../../../lib/campaigns/quota";
 export async function GET(req: Request) {
   try {
     const { sql } = await access(req, true);
@@ -11,6 +12,8 @@ export async function GET(req: Request) {
     return json({
       settings,
       rows,
+      now: Date.now(),
+      budget: await budget(sql),
       mail: (await mailStatus(sql)).ready,
       whatsapp: !!(meta?.verified && meta?.subscribed && !meta?.failure),
     });

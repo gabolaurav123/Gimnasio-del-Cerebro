@@ -1,4 +1,51 @@
-import { calendar, base, title, motto, meetingLink, stream } from "./event";
+import { calendar, base, hour, title, motto, meetingLink, start, stream, type ReminderKind } from "./event";
+
+export function reminder(kind: ReminderKind, name: string, email: string, video: string, meeting = "") {
+  const live = kind === "email-live";
+  const first = name.trim().split(/\s+/)[0];
+  const day = new Intl.DateTimeFormat("es-AR", {
+    weekday: "long", day: "numeric", month: "long", timeZone: "America/Bogota",
+  }).format(start);
+  const when = day + " · " + hour("America/Bogota") + " Colombia · " +
+    hour("America/Argentina/Buenos_Aires") + " Argentina · " + hour("Europe/Madrid") + " España peninsular";
+  const heading = live ? "¡Ya estamos en vivo!" : "¡Nos encontramos en una hora!";
+  const intro = live
+    ? "La Dra. Marisa Cardozo y sus invitados ya te esperan. Sumate ahora para compartir la celebración."
+    : "Recordá que hoy nos encontramos con la Dra. Marisa Cardozo y amigos. Te dejamos los accesos a mano para cuando empiece la celebración.";
+  const zoom = meetingLink(meeting);
+  const buttons = [
+    ...(video ? [["Ver en YouTube", stream(video)]] : []),
+    ...(zoom ? [["Entrar por Zoom", zoom]] : []),
+  ];
+  const note = zoom ? "El enlace de Zoom es de uso personal. Guardalo para vos." : "";
+  const access = base + "/acceso";
+  const greeting = first ? "¡Hola, " + first + "!" : "¡Hola!";
+  const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+  const signature = "Dra. Marisa Cardozo y equipo del Gimnasio del Cerebro";
+  return {
+    subject: live ? title + " · Ya estamos en vivo" : title + " · Empezamos en una hora",
+    to: [email],
+    text: [title, heading, greeting, intro, when, ...buttons.flat(), note,
+      "Acceso al encuentro", access, signature].filter(Boolean).join("\n\n"),
+    html: `<!doctype html><html lang="es"><body style="margin:0;background:#f8f5ed;padding:16px">
+      <div style="max-width:580px;margin:auto;background:#fff;color:#10243c;font:16px/1.55 Arial,sans-serif">
+        <div style="background:#10243c;padding:26px;color:#f8f5ed">
+          <strong style="color:#efcf8b">${title}</strong>
+          <h1 style="margin:10px 0;font:30px Georgia,serif">${heading}</h1>
+          <em>${motto}</em>
+        </div>
+        <div style="padding:24px">
+          <p style="margin-top:0">${escape(greeting)}</p><p>${intro}</p>
+          <p style="font-size:15px;font-weight:bold">${when}</p>
+          ${buttons.map(([label, href], i) => `<a style="display:block;margin:12px 0;padding:13px 18px;border-radius:24px;text-align:center;font-weight:bold;text-decoration:none;${i ? "color:#10243c;background:#f4d593" : "color:#fff;background:#10243c"}" href="${escape(href)}">${label}</a>`).join("")}
+          ${note ? `<p style="font-size:13px">${note}</p>` : ""}
+          <p><a style="color:#174f86" href="${access}">Abrir la página de acceso</a></p>
+          <p style="font-size:14px">${signature}</p>
+        </div>
+      </div></body></html>`,
+  };
+}
+
 export function confirmation(name: string, email: string, video: string, meeting = "") {
   const first = name.trim().split(/\s/)[0] || "";
   const greeting = "¡Hola, " + first + "!";

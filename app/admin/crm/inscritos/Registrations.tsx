@@ -19,7 +19,7 @@ import {
   Timer,
   X,
 } from "lucide-react";
-import { base, title } from "../../../../lib/celebration/event";
+import { base, reminderSchedule, title } from "../../../../lib/celebration/event";
 import { date, download, label, mailLabel, mailStatus, type Person } from "../../celebration2027/registrations";
 import { request, errorMessage } from "../../tools/request";
 import { CrmNav } from "../CrmNav";
@@ -28,6 +28,7 @@ import s from "../crm.module.css";
 type Result = { rows: Person[]; ready: boolean; admin: boolean; open: boolean };
 const size = 25;
 const formUrl = base + "/inscripcion";
+const reminders = reminderSchedule();
 const groups = [
   ["all", "Inscripciones", ClipboardList],
   ["accepted", "Correo aceptado", MailCheck],
@@ -133,7 +134,7 @@ function PersonRow({ r, canSend, reload }: { r: Person; canSend: boolean; reload
           </div>
           {r.remind && (
             <div>
-              <dt>Aviso previo / al inicio</dt>
+              <dt>WhatsApp previo / al inicio</dt>
               <dd>
                 {label(r, "before")} / {label(r, "live")}
               </dd>
@@ -167,6 +168,23 @@ function PersonRow({ r, canSend, reload }: { r: Person; canSend: boolean; reload
           </p>
         ))}
         {notice && <p role="alert">{notice}</p>}
+        {reminders.map(({ kind, label }) => {
+          const item = r.reminder_history?.[kind];
+          return (
+            <p key={kind}>
+              <strong>Correo · {label}</strong>{" · "}
+              {item ? (
+                <>
+                  {mailLabel(item.status)} · {new Date(item.status === "pending" ? item.due : item.updated).toLocaleString("es-AR")}
+                  {item.links && " · " + item.links}
+                  {item.provider && (
+                    <> · <a href={"https://resend.com/emails/" + encodeURIComponent(item.provider)} target="_blank" rel="noreferrer">Ver entrega en Resend ↗</a></>
+                  )}
+                </>
+              ) : "Sin aviso programado"}
+            </p>
+          );
+        })}
         {r.mail_history?.[0]?.by && group(r) === "waiting" && <p role="status">Reenvío en cola. El estado se actualizará en esta ficha.</p>}
         <div className={s.actions}>
           {canSend && mailStatus(r) !== "skipped" && (
@@ -309,7 +327,7 @@ export default function Registrations() {
           <div>
             <span>{title}</span>
             <h1>Inscritos al formulario</h1>
-            <p>Inscripciones completas, con el estado del correo de confirmación.</p>
+            <p>Abrí una ficha para consultar la confirmación y los dos recordatorios por correo.</p>
           </div>
           <div className={s.actions}>
             <button onClick={copy}>

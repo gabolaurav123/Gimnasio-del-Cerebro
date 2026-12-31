@@ -1,4 +1,4 @@
-import { tag } from "../../../lib/celebration/event";
+import { tag, type ReminderKind } from "../../../lib/celebration/event";
 export type Person = {
   person: string;
   stage: string;
@@ -16,6 +16,14 @@ export type Person = {
   campaign: string;
   medium: string;
   messages: Record<string, string>;
+  reminder_history?: Partial<Record<ReminderKind, {
+    status: string;
+    due: string;
+    updated: string;
+    expires: string;
+    provider: string | null;
+    links: string | null;
+  }>> | null;
   mail_history?: {
     status: string;
     updated: string;
@@ -51,10 +59,12 @@ export function download(list: Person[]) {
       "Relación",
       "Cuenta",
       "Novedades solicitadas",
-      "Recordatorios solicitados",
+      "Avisos por WhatsApp solicitados",
       "Correo de acceso",
-      "Aviso previo",
-      "Al inicio",
+      "Correo 1 hora antes",
+      "Correo al inicio",
+      "WhatsApp previo",
+      "WhatsApp al inicio",
       "Origen",
       "Medio",
       "Campaña",
@@ -72,6 +82,8 @@ export function download(list: Person[]) {
       r.news ? "Sí" : "No",
       r.remind ? "Sí" : "No",
       label(r, "email"),
+      label(r, "email-before"),
+      label(r, "email-live"),
       label(r, "before"),
       label(r, "live"),
       r.source,

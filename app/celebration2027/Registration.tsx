@@ -28,6 +28,7 @@ export async function Registration({ now, direct = false }: { now: number; direc
             </Heading>
             <p>
               Confirmá tu participación para ver los enlaces de YouTube y Zoom en pantalla y recibirlos por correo.
+              {" "}Si te inscribís con tiempo, también te avisaremos por correo una hora antes y al empezar.
             </p>
             <div className={s.details}>
               <span>
