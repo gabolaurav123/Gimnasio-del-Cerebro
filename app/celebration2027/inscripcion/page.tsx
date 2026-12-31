@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { base, title } from "../../../lib/celebration/event";
+import { redirect } from "next/navigation";
+import { base, end, title } from "../../../lib/celebration/event";
 import { Registration } from "../Registration";
 import s from "../event.module.css";
 export const dynamic = "force-dynamic";
@@ -18,9 +19,11 @@ export const metadata: Metadata = {
   },
 };
 export default function RegistrationPage() {
+  const now = new Date().getTime();
+  if (now >= end) redirect("/celebration2027");
   return (
     <main className={s.page}>
-      <Registration now={new Date().getTime()} direct />
+      <Registration now={now} direct />
     </main>
   );
 }

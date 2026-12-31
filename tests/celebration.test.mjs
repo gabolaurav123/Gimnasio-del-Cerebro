@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import * as react from "react";
+import * as jsx from "react/jsx-runtime";
+import { renderToStaticMarkup } from "react-dom/server";
+import * as icons from "lucide-react";
 import * as event from "../lib/celebration/event.ts";
 import * as contacts from "../lib/campaigns/contacts.ts";
 import * as intake from "../lib/inbox/intake.mjs";
@@ -19,9 +23,11 @@ const data = {
   relationship: event.relationships[1],
 };
 async function moduleFor(file, deps) {
-  const code = await readFile(new URL("../lib/celebration/" + file + ".ts", import.meta.url), "utf8");
+  const path = file.endsWith(".tsx") ? "../app/celebration2027/" + file : "../lib/celebration/" + file + ".ts";
+  const code = await readFile(new URL(path, import.meta.url), "utf8");
   const { outputText } = ts.transpileModule(code, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    fileName: file,
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
   });
   const scope = {
     exports: {},
@@ -43,6 +49,35 @@ const db = await moduleFor("store", {
   "../inbox/site": {},
 });
 const notice = await moduleFor("notice", { "./event": event });
+test("Celebration · la portada y Eventos mantienen el acceso al cerrar la inscripción", async () => {
+  const deps = {
+    react, "react/jsx-runtime": jsx, "lucide-react": icons,
+    "../../lib/celebration/event": event,
+    "./origin": { useCampaignOrigin() {} },
+    "./Shell": { YouTube: () => null },
+    "./HomeCelebration.module.css": { default: {} },
+    "./Promo.module.css": { default: {} },
+  };
+  const { HomeCelebration } = await moduleFor("HomeCelebration.tsx", deps);
+  const { CelebrationLink } = await moduleFor("Promo.tsx", deps);
+  const home = (initial) => renderToStaticMarkup(react.createElement(HomeCelebration, { initial }));
+  assert.match(home(event.start - 1), /Inscribirme gratis/);
+  assert.match(home(event.end - 1), /Acceder al vivo/);
+  for (const now of [event.end, Date.parse("2030-01-01T00:00:00Z")]) {
+    const html = home(now);
+    const listing = renderToStaticMarkup(react.createElement(CelebrationLink, { now }));
+    assert.match(html, /<dialog/);
+    assert.match(html, /<dialog[\s\S]*href="\/celebration2027"[\s\S]*<\/dialog>[\s\S]*href="\/celebration2027"/);
+    assert.match(listing, /href="\/celebration2027"/);
+    for (const view of [html, listing]) {
+      assert.match(view, /Reviví el evento/);
+      assert.doesNotMatch(view, /Inscribirme|En vivo|Acceder al vivo|2 horas/i);
+    }
+  }
+  assert.equal(event.recording(""), event.watch("1To_R6Klm6s"));
+  assert.equal(event.recording("abcdefg1234"), event.watch("abcdefg1234"));
+  assert.ok(new URL(event.shareRecording).searchParams.get("text").includes(event.base));
+});
 test("GDC Celebration · los 17 momentos cubren el mediodía de Colombia y dos horas completas", () => {
   assert.equal(event.program.length, 17);
   assert.equal(event.end - event.start, 7200000);

@@ -63,6 +63,24 @@ export const guests = [
     "Un baño de gong para practicar la presencia y la escucha consciente.",
   ],
 ] as const;
+export const replayQuestions = [
+  [
+    "¿Dónde puedo ver la grabación?",
+    "Elegí «Ver la grabación» para abrir el video del 30 de diciembre de 2026 en el canal de YouTube del Gimnasio del Cerebro.",
+  ],
+  [
+    "¿Necesito inscribirme o tener una cuenta del GDC?",
+    "La grabación es gratuita y está abierta a todos. Podés verla aunque no hayas participado del encuentro en vivo.",
+  ],
+  [
+    "¿Sigue abierta la sala de Zoom?",
+    "La reunión en vivo terminó. Podés volver a ver el encuentro en YouTube cuando quieras.",
+  ],
+  [
+    "¿Puedo compartir la celebración?",
+    "Sí. Usá «Compartir por WhatsApp» o enviá el enlace de esta página a tus amigos y familiares.",
+  ],
+];
 export const questions = [
   [
     "¿El evento es gratuito?",

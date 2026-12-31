@@ -14,14 +14,15 @@ import {
   Mic2,
   Music2,
   Plus,
+  Share2,
   Wind,
   Wine,
   Globe2,
   ArrowDown,
 } from "lucide-react";
-import { base, end, endsAt, motto, startsAt, stream, title } from "../../lib/celebration/event";
+import { base, end, endsAt, motto, shareRecording, startsAt, stream, title } from "../../lib/celebration/event";
 import { getMedia } from "../../lib/celebration/store";
-import { guests, questions } from "./people";
+import { guests, questions, replayQuestions } from "./people";
 import { Brand, Star, Footer, YouTube } from "./Shell";
 import { Action, Agenda, Animated, Countdown, OpenAgenda, Orbit, GuestDeck, Times, Video } from "./Experience";
 import { Registration } from "./Registration";
@@ -29,7 +30,7 @@ import s from "./event.module.css";
 
 export const dynamic = "force-dynamic";
 const description =
-  "Celebrá junto a la Dra. Marisa Cardozo y sus amigos un encuentro internacional de música, meditación, filosofía y conciencia. 30 de diciembre, en vivo por YouTube.";
+  "GDC Celebration del 30 de diciembre de 2026. Música, meditación y filosofía con la Dra. Marisa Cardozo y amigos. Acceso gratuito por YouTube.";
 const cover = "https://gimnasiodelcerebro.com/celebration/celebration-2027.jpg";
 export const metadata: Metadata = {
   title: { absolute: title + " · Evento gratuito" },
@@ -37,7 +38,7 @@ export const metadata: Metadata = {
   alternates: { canonical: base },
   openGraph: {
     title: motto,
-    description: "GDC Celebration · 30 de diciembre · Participación gratuita",
+    description: "GDC Celebration · 30 de diciembre de 2026 · Acceso gratuito por YouTube",
     url: base,
     type: "website",
     locale: "es_AR",
@@ -54,7 +55,6 @@ const schema = {
   description,
   startDate: startsAt,
   endDate: endsAt,
-  eventStatus: "https://schema.org/EventScheduled",
   eventAttendanceMode: "https://schema.org/OnlineEventAttendanceMode",
   location: { "@type": "VirtualLocation", url: base + "/acceso" },
   isAccessibleForFree: true,
@@ -78,6 +78,8 @@ const activities = [
 export default async function Celebration() {
   const media = await getMedia();
   const now = new Date().getTime();
+  const replay = now >= end;
+  const action = { initial: now, video: media.video };
   return (
     <main className={s.page}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }} />
@@ -107,10 +109,10 @@ export default async function Celebration() {
             <nav aria-label="Celebration">
               <a href="#invitados">Invitados</a>
               <OpenAgenda nav />
-              <a href="#horarios">Horarios</a>
+              {replay ? <a href="#experiencia">Experiencias</a> : <a href="#horarios">Horarios</a>}
               <a href="#preguntas">Preguntas</a>
             </nav>
-            <Action place="top" initial={now} />
+            <Action place="top" {...action} />
           </div>
         </header>
         <div className={s.heroContent + " " + s.wrap}>
@@ -138,33 +140,47 @@ export default async function Celebration() {
               </span>
               <span>
                 <YouTube />
-                {media.video ? (
+                {replay ? "Grabación en YouTube" : media.video ? (
                   <a href={stream(media.video)} className={s.stream} target="_blank" rel="noreferrer">
-                    {now >= end ? "Ver en YouTube" : "En vivo por YouTube"} ↗
+                    En vivo por YouTube ↗
                   </a>
                 ) : "En vivo por YouTube"}
               </span>
-              <span>
-                <Clock3 />2 horas
-              </span>
+              {!replay && <span><Clock3 />2 horas</span>}
             </div>
             <div className={s.actions}>
-              <Action initial={now} />
+              <Action {...action} />
               <OpenAgenda />
             </div>
             <p className={s.micro}>
-              <Globe2 size={14} /> Evento internacional <b>·</b> Inscripción gratuita
+              <Globe2 size={14} /> {replay ? "Acceso gratuito" : "Evento internacional"} <b>·</b> {replay ? "Sin inscripción" : "Inscripción gratuita"}
             </p>
           </div>
-          <a href="#horarios" className={s.discover} aria-label="Descubrir los horarios">
+          <a href={replay ? "#invitados" : "#horarios"} className={s.discover} aria-label={replay ? "Conocer a los invitados" : "Descubrir los horarios"}>
             <ArrowDown size={21} />
           </a>
         </div>
       </section>
-      <Countdown initial={now} />
-      <Registration now={now} />
+      {replay ? (
+        <section className={s.counter} id="inscripcion">
+          <div className={s.wrap} id="horarios">
+            <div className={s.counterIntro}>
+              <Star />
+              <h2>Gracias por celebrar <i>con nosotros.</i></h2>
+            </div>
+            <a className={s.secondary} href={shareRecording} target="_blank" rel="noreferrer">
+              <Share2 size={18} /> Compartir por WhatsApp
+            </a>
+          </div>
+        </section>
+      ) : (
+        <>
+          <Countdown initial={now} />
+          <Registration now={now} />
+        </>
+      )}
       <div className={s.flow}>
-        <Times />
+        {!replay && <Times />}
         <section className={s.letter}>
           <div className={s.wrap}>
             <div className={s.portrait} data-reveal="">
@@ -182,7 +198,7 @@ export default async function Celebration() {
               {media.invitation && <Video id={media.invitation} />}
             </div>
             <div className={s.story} data-reveal="90">
-              <span className={s.kicker}>Una invitación de Marisa</span>
+              <span className={s.kicker}>{replay ? "La invitación original de Marisa" : "Una invitación de Marisa"}</span>
               <h2>
                 Si alguna vez fuiste parte de nuestra historia, <i>este encuentro también es para vos.</i>
               </h2>
@@ -252,7 +268,7 @@ export default async function Celebration() {
             <div className={s.titles} data-reveal="">
               <span className={s.kicker}>Una experiencia compartida</span>
               <h2>
-                ¿Qué vamos a vivir <i>durante estas dos horas?</i>
+                {replay ? <>Así vivimos <i>la celebración</i></> : <>¿Qué vamos a vivir <i>durante estas dos horas?</i></>}
               </h2>
               <p>
                 Te invitamos a respirar, escuchar, reflexionar, cantar, participar, agradecer y celebrar.
@@ -268,9 +284,9 @@ export default async function Celebration() {
                 </div>
               ))}
             </div>
-            <Agenda />
+            <Agenda replay={replay} />
             <div className={s.center}>
-              <Action initial={now} place="again" />
+              <Action {...action} place="again" />
             </div>
           </div>
         </section>
@@ -282,7 +298,7 @@ export default async function Celebration() {
               <h2>Legado Schmedling</h2>
               <i>Filosofía de vida, camino hacia la Nueva Humanidad</i>
               <p>
-                Honraremos una filosofía que nos invita a transformar el conocimiento en comprensión, la
+                Honramos una filosofía que nos invita a transformar el conocimiento en comprensión, la
                 comprensión en sabiduría y la sabiduría en una manera consciente de vivir.
               </p>
               <Star />
@@ -290,7 +306,7 @@ export default async function Celebration() {
             <div className={s.recognition} data-reveal="90">
               <h3>Honrar a quienes hacen posible el camino</h3>
               <p>
-                En una ceremonia de gratitud reconoceremos a quienes contribuyeron al crecimiento, la
+                Con gratitud reconocemos a quienes contribuyeron al crecimiento, la
                 organización y la evolución del Gimnasio del Cerebro.
               </p>
               <p>
@@ -308,8 +324,9 @@ export default async function Celebration() {
                 Celebremos <i>compartiendo</i>
               </h2>
               <p>
-                Habrá tres momentos de sorteos durante la celebración. La participación es gratuita y sin
-                obligación de compra.
+                {replay
+                  ? "El programa incluyó tres momentos de sorteos para la comunidad. La participación ya finalizó."
+                  : "Habrá tres momentos de sorteos durante la celebración. La participación es gratuita y sin obligación de compra."}
               </p>
             </div>
             <div className={s.prizes}>
@@ -325,7 +342,7 @@ export default async function Celebration() {
                 <Gift />
                 Cartas 5 pasos, 9 retos y el libro Transforma tu biocomputadora
               </p>
-              <small>Premios previstos. Cantidades y bases sujetas a confirmación de la organización.</small>
+              {!replay && <small>Premios previstos. Cantidades y bases sujetas a confirmación de la organización.</small>}
             </div>
           </div>
         </section>
@@ -341,7 +358,7 @@ export default async function Celebration() {
                 nuestras capacidades humanas.
               </p>
               <p>
-                La Dra. Marisa Cardozo presentará un gimnasio de capacidades humanas para que el desarrollo
+                La Dra. Marisa Cardozo propone un gimnasio de capacidades humanas para que el desarrollo
                 personal sea una práctica constante, progresiva y consciente.
               </p>
               <p>La Nueva Humanidad necesita seres humanos preparados para construirla.</p>
@@ -350,12 +367,12 @@ export default async function Celebration() {
             <Orbit />
           </div>
         </section>
-        <Action place="sticky" initial={now} />
+        <Action place="sticky" {...action} />
       </div>
       <section id="preguntas" className={s.faq}>
         <div className={s.wrap}>
           <div>
-            <span className={s.kicker}>Antes del encuentro</span>
+            <span className={s.kicker}>{replay ? "Sobre la grabación" : "Antes del encuentro"}</span>
             <h2>
               Preguntas <i>frecuentes</i>
             </h2>
@@ -364,7 +381,7 @@ export default async function Celebration() {
             </a>
           </div>
           <div>
-            {questions.map(([q, a], i) => (
+            {(replay ? replayQuestions : questions).map(([q, a], i) => (
               <details key={q} open={i === 0}>
                 <summary>
                   {q}
@@ -379,11 +396,11 @@ export default async function Celebration() {
       <div className={s.closing}>
         <Star />
         <p>
-          No vamos a celebrar solamente el final de un año.
+          {replay ? "Gracias por compartir este encuentro." : "No vamos a celebrar solamente el final de un año."}
           <br />
-          <i>Vamos a celebrar el comienzo de una nueva manera de vivir.</i>
+          <i>{replay ? "Sigamos juntos hacia la Nueva Humanidad." : "Vamos a celebrar el comienzo de una nueva manera de vivir."}</i>
         </p>
-        <Action initial={now} place="again" />
+        <Action {...action} place="again" />
       </div>
       <Footer />
     </main>

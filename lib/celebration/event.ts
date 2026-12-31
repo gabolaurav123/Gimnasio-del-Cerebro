@@ -93,6 +93,11 @@ export function youtubeId(raw: string) {
   }
 }
 export const watch = (video: string) => (video ? "https://www.youtube.com/watch?v=" + video : channel);
+// Keep the original public recording reachable even when the settings store is offline.
+export const recording = (video: string) => watch(video || "1To_R6Klm6s");
+export const shareRecording = "https://wa.me/?text=" + encodeURIComponent(
+  "Te comparto la grabación de " + title + ". Reviví el encuentro con la Dra. Marisa Cardozo y amigos.\n" + base,
+);
 export const stream = (id: string) => id ? "https://youtube.com/live/" + id + "?feature=share" : base + "/acceso";
 
 // Accept Zoom meeting invitations only. Never forward arbitrary redirect links.

@@ -22,6 +22,7 @@ import {
   hour,
   phase,
   program,
+  recording,
   regions,
   share,
   start,
@@ -33,7 +34,9 @@ import s from "./event.module.css";
 
 function useClock(initial: number) {
   const [now, setNow] = useState(initial);
+  const finished = now >= end;
   useEffect(() => {
+    if (finished) return;
     const update = () => setNow(Date.now());
     const id = window.setInterval(update, 1000);
     document.addEventListener("visibilitychange", update);
@@ -41,7 +44,7 @@ function useClock(initial: number) {
       window.clearInterval(id);
       document.removeEventListener("visibilitychange", update);
     };
-  }, []);
+  }, [finished]);
   return now;
 }
 function useLocal() {
@@ -87,9 +90,11 @@ export function Animated() {
 }
 export function Action({
   initial,
+  video = "",
   place = "main",
 }: {
   initial: number;
+  video?: string;
   place?: "top" | "main" | "sticky" | "again";
 }) {
   const state = phase(useClock(initial));
@@ -117,11 +122,13 @@ export function Action({
   if (place === "sticky" && !visible) return null;
   const link = (
     <a
-      href={state === "before" ? "#inscripcion" : "/celebration2027/acceso"}
+      href={state === "after" ? recording(video) : state === "before" ? "#inscripcion" : "/celebration2027/acceso"}
+      target={state === "after" ? "_blank" : undefined}
+      rel={state === "after" ? "noreferrer" : undefined}
       className={place === "top" ? s.headerButton : place === "sticky" ? s.float : s.cta}
     >
       {state === "after"
-        ? "Ver en YouTube"
+        ? place === "top" ? "Ver en YouTube" : "Ver la grabación"
         : state === "live"
           ? "Acceder al vivo"
           : place === "top"
@@ -228,14 +235,26 @@ export function Video({ id }: { id: string }) {
     </button>
   );
 }
-export function Agenda() {
+export function Agenda({ replay = false }: { replay?: boolean }) {
   const local = useLocal();
   const [zone, setZone] = useState("");
+  const agenda = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const openLinkedAgenda = () => {
+      if (location.hash === "#programa" && agenda.current) {
+        agenda.current.open = true;
+        agenda.current.scrollIntoView();
+      }
+    };
+    openLinkedAgenda();
+    window.addEventListener("hashchange", openLinkedAgenda);
+    return () => window.removeEventListener("hashchange", openLinkedAgenda);
+  }, []);
   return (
-    <details className={s.agenda} id="programa">
+    <details className={s.agenda} id="programa" ref={agenda}>
       <summary>
-        <span>Programa oficial</span>
-        <small>17 momentos · 2 horas</small>
+        <span>{replay ? "Programa original" : "Programa oficial"}</span>
+        <small>{program.length} momentos{!replay && " · 2 horas"}</small>
         <ChevronDown />
       </summary>
       <div className={s.selectTime}>
@@ -385,6 +404,14 @@ export function AccessTools({ video, zoom, initial, thanks }: { video: string; z
   const [copied, setCopied] = useState("");
   const now = useClock(initial);
   const zone = useLocal();
+  if (now >= end) return (
+    <>
+      <p>El encuentro del 30 de diciembre de 2026 quedó grabado. Podés verlo gratis, sin inscripción.</p>
+      <a className={s.cta} href={recording(video)} target="_blank" rel="noreferrer">
+        <YouTube /> Ver la grabación <ArrowUpRight />
+      </a>
+    </>
+  );
   return (
     <>
       <div className={s.accessHours}>
@@ -399,15 +426,13 @@ export function AccessTools({ video, zoom, initial, thanks }: { video: string; z
       {video ? (
         <a className={s.cta} href={stream(video)} target="_blank" rel="noreferrer">
           <YouTube />
-          {now >= end ? "Ver en YouTube" : "Acceder al evento en YouTube"}
+          Acceder al evento en YouTube
           <ArrowUpRight />
         </a>
       ) : (
         <>
           <p>
-            {now >= end
-              ? "Explorá el canal del Gimnasio del Cerebro."
-              : "El enlace del vivo todavía no se publicó. Guardá el acceso en tu calendario. Cuando esté disponible, lo vas a encontrar aquí."}
+            El enlace del vivo todavía no se publicó. Guardá el acceso en tu calendario. Cuando esté disponible, lo vas a encontrar aquí.
           </p>
           <a className={s.cta} href={watch("")} target="_blank" rel="noreferrer">
             <YouTube /> Ir al canal de YouTube <ArrowUpRight />

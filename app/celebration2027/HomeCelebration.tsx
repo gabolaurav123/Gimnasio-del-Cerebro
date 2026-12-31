@@ -13,14 +13,15 @@ export function HomeCelebration({ initial }: { initial: number }) {
   const [stage, setStage] = useState(() => phase(initial));
   const dialog = useRef<HTMLDialogElement>(null);
   const banner = useRef<HTMLAnchorElement>(null);
-  const active = stage !== "after";
+  const replay = stage === "after";
   const live = stage === "live";
-  useCampaignOrigin(active);
+  useCampaignOrigin(!replay);
 
-  const label = live ? "Acceder al vivo" : "Inscribirme gratis";
+  const label = replay ? "Reviví el evento" : live ? "Acceder al vivo" : "Inscribirme gratis";
+  const destination = replay ? landing : live ? landing + "/acceso" : null;
 
   useEffect(() => {
-    if (!active) return;
+    if (replay) return;
     let timer: number;
     const update = () => {
       window.clearTimeout(timer);
@@ -38,13 +39,14 @@ export function HomeCelebration({ initial }: { initial: number }) {
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", update);
     };
-  }, [active]);
+  }, [replay]);
 
+  // The end time changes the call to action, never the visibility of the event.
   useEffect(() => {
     const el = dialog.current;
-    if (!active || !el) return;
+    if (!el) return;
     function open() {
-      if (el?.isConnected && !el.open && Date.now() < end) {
+      if (el?.isConnected && !el.open) {
         el.showModal();
         el.querySelector("h2")?.focus({ preventScroll: true });
       }
@@ -63,9 +65,7 @@ export function HomeCelebration({ initial }: { initial: number }) {
       window.removeEventListener("pageshow", onReturn);
       el.close();
     };
-  }, [active]);
-
-  if (!active) return null;
+  }, []);
 
   return (
     <>
@@ -105,20 +105,22 @@ export function HomeCelebration({ initial }: { initial: number }) {
                 <CalendarDays />
                 30 de diciembre de 2026
               </time>
-              <span>
-                <Clock3 />
-                12:00 Colombia · 14:00 Argentina
-              </span>
+              {!replay && (
+                <span>
+                  <Clock3 />
+                  12:00 Colombia · 14:00 Argentina
+                </span>
+              )}
             </div>
             <div className={s.stream}>
               <YouTube />
-              {live ? "En vivo ahora" : "En vivo por YouTube"} · 2 horas
+              {replay ? "Grabación gratuita en YouTube" : live ? "En vivo ahora · 2 horas" : "En vivo por YouTube · 2 horas"}
             </div>
-            <a href={live ? landing + "/acceso" : landing + "/inscripcion"} className={s.action}>
+            <a href={destination ?? landing + "/inscripcion"} className={s.action}>
               {label} <ArrowRight aria-hidden="true" size={20} />
             </a>
             <div className={s.links}>
-              <a href={landing}>Ver el programa</a>
+              <a href={landing + "#programa"}>Ver el programa</a>
               <a href="/login?mode=register">Crear cuenta GDC</a>
             </div>
             <button type="button" className={s.continue} onClick={() => dialog.current?.close()}>
@@ -127,11 +129,11 @@ export function HomeCelebration({ initial }: { initial: number }) {
           </div>
         </div>
       </dialog>
-      <a ref={banner} href={live ? landing + "/acceso" : landing + "#inscripcion"} className={s.strip}>
+      <a ref={banner} href={destination ?? landing + "#inscripcion"} className={s.strip}>
         <span className={s.inner}>
           <span className={s.summary}>
             <b>{title}</b>
-            <span>{live ? "En vivo ahora" : "30 de diciembre"} · YouTube</span>
+            <span>{replay ? "Grabación en YouTube" : live ? "En vivo ahora · YouTube" : "30 de diciembre · YouTube"}</span>
           </span>
           <span className={s.action}>
             {label} <ArrowRight aria-hidden="true" size={17} />
